@@ -18,7 +18,7 @@
    "id": 8,
    "title": "شرح كتاب ما صح من آثار الصحابة في الفقه لزكريا بن غلام",
    "site_says": 0,
-   "actual": 432,
+   "actual": 437,
    "url": "https://maheralqahtani.org/page/10?category_id=8"
   },
   {
@@ -689,8 +689,8 @@
   {
    "id": 38,
    "title": "مرئيات متنوعة",
-   "site_says": 201,
-   "actual": 198,
+   "site_says": 202,
+   "actual": 199,
    "url": "https://maheralqahtani.org/page/3?category_id=38"
   },
   {
@@ -710,8 +710,8 @@
   {
    "id": 848,
    "title": "توجيهات للشباب السلفي عاصمة لهم من الفتن",
-   "site_says": 91,
-   "actual": 88,
+   "site_says": 94,
+   "actual": 91,
    "url": "https://maheralqahtani.org/page/3?category_id=848"
   },
   {
@@ -773,8 +773,8 @@
   {
    "id": 604,
    "title": "سلسلة العقوبات الإلهية لمن تعدى الحدود الشرعية",
-   "site_says": 44,
-   "actual": 39,
+   "site_says": 51,
+   "actual": 46,
    "url": "https://maheralqahtani.org/page/3?category_id=604"
   },
   {
@@ -801,8 +801,8 @@
   {
    "id": 312,
    "title": "جامع بيان العلم وفضله للحافظ ابن عبد البر القرطبي المالكي رحمه الله",
-   "site_says": 346,
-   "actual": 336,
+   "site_says": 349,
+   "actual": 339,
    "url": "https://maheralqahtani.org/page/10?category_id=312"
   },
   {
@@ -1126,7 +1126,12 @@
    }
   ]
  },
- "video_groups_unplaced": [],
+ "video_groups_unplaced": [
+  [
+   955,
+   "سلسلة الفوائد الزّكية بذكر الفروق اللغوية"
+  ]
+ ],
  "moves": [
   {
    "lesson": 10939,
