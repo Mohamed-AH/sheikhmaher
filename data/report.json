@@ -29,6 +29,13 @@
    "url": "https://maheralqahtani.org/page/10?category_id=636"
   },
   {
+   "id": 18,
+   "title": "جامع الأصول في أحاديث الرسول صلى الله عليه وسلم لابن الأثير رحمه الله",
+   "site_says": 0,
+   "actual": 345,
+   "url": "https://maheralqahtani.org/page/9?category_id=18"
+  },
+  {
    "id": 2,
    "title": "تفسير الشيخ العلامة عبد الرحمن بن ناصر السعدي رحمه الله",
    "site_says": 0,
@@ -36,17 +43,10 @@
    "url": "https://maheralqahtani.org/page/8?category_id=2"
   },
   {
-   "id": 18,
-   "title": "جامع الأصول في أحاديث الرسول صلى الله عليه وسلم لابن الأثير رحمه الله",
-   "site_says": 0,
-   "actual": 340,
-   "url": "https://maheralqahtani.org/page/9?category_id=18"
-  },
-  {
    "id": 300,
    "title": "مجموع فتاوى شيخ الإسلام ابن تيمية",
    "site_says": 0,
-   "actual": 310,
+   "actual": 317,
    "url": "https://maheralqahtani.org/page/7?category_id=300"
   },
   {
@@ -381,8 +381,8 @@
   {
    "id": 306,
    "title": "الجزء السابع - الإيمان",
-   "site_says": 310,
-   "actual": 309,
+   "site_says": 317,
+   "actual": 316,
    "url": "https://maheralqahtani.org/page/7?category_id=306"
   },
   {
@@ -493,8 +493,8 @@
   {
    "id": 332,
    "title": "سلسلة اللقاء الأسبوعي بعد الجمعة",
-   "site_says": 205,
-   "actual": 204,
+   "site_says": 210,
+   "actual": 209,
    "url": "https://maheralqahtani.org/page/3?category_id=332"
   },
   {
@@ -507,8 +507,8 @@
   {
    "id": 448,
    "title": "سلسلة خاطرة بعد صلاة الفجر",
-   "site_says": 189,
-   "actual": 188,
+   "site_says": 191,
+   "actual": 190,
    "url": "https://maheralqahtani.org/page/3?category_id=448"
   },
   {
@@ -654,8 +654,8 @@
   {
    "id": 282,
    "title": "سلسلة إتحاف العباد بفقه مسائل الجهاد",
-   "site_says": 83,
-   "actual": 81,
+   "site_says": 85,
+   "actual": 83,
    "url": "https://maheralqahtani.org/page/3?category_id=282"
   },
   {
@@ -675,8 +675,8 @@
   {
    "id": 790,
    "title": "[ حرف الحاء ] كتاب في الحج والعمرة",
-   "site_says": 133,
-   "actual": 130,
+   "site_says": 138,
+   "actual": 135,
    "url": "https://maheralqahtani.org/page/9?category_id=790"
   },
   {
@@ -752,8 +752,8 @@
   {
    "id": 337,
    "title": "سلسلة كلمة بعد العشاء",
-   "site_says": 84,
-   "actual": 80,
+   "site_says": 85,
+   "actual": 81,
    "url": "https://maheralqahtani.org/page/3?category_id=337"
   },
   {
@@ -836,8 +836,8 @@
   {
    "id": 804,
    "title": "سلسلة التعليق على كتاب سألت أبي للشيخة الراحلة سكينة الألبانية",
-   "site_says": 78,
-   "actual": 58,
+   "site_says": 85,
+   "actual": 64,
    "url": "https://maheralqahtani.org/page/3?category_id=804"
   },
   {
