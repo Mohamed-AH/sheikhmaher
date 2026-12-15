@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "مكتبة معرفة السنن والآثار للشيخ ماهر القحطاني",
+  "short_name": "الشيخ ماهر",
+  "description": "دروس ومحاضرات وخطب فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله، مرتبة حسب الكتب والأبواب.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#ffffff",
+  "background_color": "#0e5a55",
+  "categories": ["education", "books"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "المكتبة كاملة", "url": "library/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "البحث", "url": "search/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "متابعتي", "url": "mine/", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
