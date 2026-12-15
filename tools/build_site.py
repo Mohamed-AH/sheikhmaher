@@ -118,7 +118,6 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
         f'<base href="{BASE}" data-router="path">',
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">',
         '<meta name="referrer" content="strict-origin-when-cross-origin">',
-        '<meta name="theme-color" content="#0e5a55">',
         f'<meta name="catalog" content="{CAT_PATH}">',
         f'<link rel="preload" href="{CAT_PATH}" as="fetch" crossorigin="anonymous">',
     ]
@@ -189,8 +188,12 @@ def lessons_html(ls):
 
 if os.path.exists(OUT): shutil.rmtree(OUT)
 os.makedirs(OUT)
-for f in ['styles.css', 'app.js', 'favicon.svg', 'og.png', 'icon-512.png']:
+for f in ['styles.css', 'app.js', 'favicon.svg', 'favicon.ico', 'og.png', 'icon-512.png', 'manifest.webmanifest']:
     if os.path.exists(os.path.join(ROOT, f)): shutil.copy(os.path.join(ROOT, f), OUT)
+# home screen icons (tools/make_icons.js renders them from icons/*.svg); the PNG an iPhone uses is also put at
+# the root under its conventional name, for iOS versions and crawlers that ask for /apple-touch-icon.png directly
+shutil.copytree(os.path.join(ROOT, 'icons'), os.path.join(OUT, 'icons'), ignore=shutil.ignore_patterns('*.svg', 'preview.png'))
+shutil.copy(os.path.join(ROOT, 'icons', 'apple-touch-icon.png'), OUT)
 shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json'))
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
 
@@ -304,5 +307,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
   Cache-Control: public, max-age=0, must-revalidate
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
 """)
 print(f'built {len(sitemap)} indexable pages into {OUT} (base {BASE}, canonical {SITE or "none"})')

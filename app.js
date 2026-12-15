@@ -1023,8 +1023,16 @@ document.addEventListener('keydown', e => {
 });
 const toggleTheme = () => {
   const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  r.dataset.theme = dark ? 'light' : 'dark'; store.set('theme', r.dataset.theme);
+  r.dataset.theme = dark ? 'light' : 'dark'; store.set('theme', r.dataset.theme); syncThemeColor();
 };
+// the browser bar (and an installed app's status bar) takes the header's colour, also when the theme is chosen by hand
+function syncThemeColor() {
+  const t = document.documentElement.dataset.theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+    if (!m.dataset.media) m.dataset.media = m.media || '';
+    m.media = t ? (m.dataset.media.includes(t) ? '' : 'not all') : m.dataset.media;
+  });
+}
 $('#theme').onclick = toggleTheme;
 $('#theme2').onclick = toggleTheme;
 
@@ -1058,7 +1066,7 @@ document.addEventListener('keydown', e => {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 });
-{ const t = store.get('theme', null); if (t) document.documentElement.dataset.theme = t; }
+{ const t = store.get('theme', null); if (t) { document.documentElement.dataset.theme = t; syncThemeColor(); } }
 if (PATH_MODE) {
   window.addEventListener('popstate', route);
   // internal links navigate without a full page load

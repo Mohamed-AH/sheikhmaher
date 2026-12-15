@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Maskable (Android adaptive) icon master. Full-bleed and opaque: iOS rounds the corners itself and drops transparency to black.
+       The star keeps the site's logo (favicon.svg) proportions; a faint 45° star behind it completes the eight-point motif.
+       After editing, run: node tools/make_icons.js -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14736c"/><stop offset="1" stop-color="#0a4441"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".45" r=".55"><stop offset="0" stop-color="#3bb3a4" stop-opacity=".32"/><stop offset="1" stop-color="#3bb3a4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gold" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="#f2cb6c"/><stop offset="1" stop-color="#b57d1a"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <g transform="translate(256 256) scale(.8)" fill="none" stroke="#fff" stroke-linejoin="round">
+    <path transform="rotate(45) scale(.8)" d="M0-160L48-48L160 0L48 48L0 160L-48 48L-160 0L-48-48Z" stroke-opacity=".24" stroke-width="12"/>
+    <path d="M0-160L48-48L160 0L48 48L0 160L-48 48L-160 0L-48-48Z" stroke-width="20"/>
+  </g>
+  <circle cx="256" cy="256" r="26" fill="url(#gold)"/>
+</svg>
