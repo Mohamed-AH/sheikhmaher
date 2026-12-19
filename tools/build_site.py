@@ -103,8 +103,8 @@ main_re = re.compile(r'<main id="app"[^>]*>.*?</main>', re.S)
 CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://www.youtube.com; "
        "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-       "img-src 'self' data: https://i.ytimg.com; media-src https://maheralqahtani.org" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
-       "connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'")
+       "img-src 'self' data: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
+       "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'")
 
 def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
     url = SITE + path if SITE else ''
@@ -207,7 +207,8 @@ home = ('<section class="hero"><div class="wrap"><div><div class="eyebrow">در�
         '<p class="lede">واجهة مساندة لموقع معرفة السنن والآثار، تعرض شروح المتون والمحاضرات والخطب المنشورة فيه مرتبةً حسب الكتب والأبواب، تيسيراً على طلاب العلم.</p></div></div></section>'
         '<section class="block"><div class="wrap"><div class="block-head"><h2>أقسام المكتبة</h2></div><div class="shelf">'
         + ''.join(f'<a class="subject" href="section/{s["key"]}/"><h3>{e(s["t"])}</h3><div class="meta num">{cnt(s["n"], "article" if s["kind"] == "articles" else "item")}</div></a>' for s in S if s['n'])
-        + '</div></div></section>')
+        + '</div></div></section>'
+        '<section class="block"><div class="wrap"><div id="dj-live"></div></div></section>')  # the 24-hour channel card (/rebroadcast/mini.js)
 site_ld = {'@context': 'https://schema.org', '@type': 'WebSite', 'name': SITE_NAME, 'inLanguage': 'ar'}
 if SITE: site_ld.update(url=SITE, potentialAction={'@type': 'SearchAction', 'target': f'{SITE}search/?q={{q}}', 'query-input': 'required name=q'})
 page('', '', home_desc, home, extra_ld=site_ld)
