@@ -305,6 +305,7 @@ function viewHome() {
     <div class="block-head"><h2>أوسع السلاسل</h2><a class="btn" href="#library">كل الكتب</a></div>
     <div class="series-list">${biggest.map(c => bookCard(c)).join('')}</div>
   </div></section>
+  <section class="block"><div class="wrap"><div id="dj-live"></div></div></section>
   <section class="block"><div class="wrap">
     <div class="block-head"><h2>أحدث ما أضيف</h2></div>
     <div class="lessons">${latest.map(([id, v]) => {
@@ -687,7 +688,9 @@ function route() {
   else html = notFound();
   if (!title) title = { start: 'ابدأ من هنا', library: 'المكتبة', mine: 'متابعتي' }[h] || '';
   document.title = (title ? title + ' | ' : '') + SITE_NAME;
+  const dj = $('#dj-live');  // the 24-hour channel card: keep the one /rebroadcast/mini.js filled when the home page is drawn again
   app.innerHTML = html;
+  const djSlot = $('#dj-live'); if (dj && djSlot) djSlot.replaceWith(dj);
   fixLinks(app);
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   markPlaying();
