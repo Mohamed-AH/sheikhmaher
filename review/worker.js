@@ -58,7 +58,14 @@ async function same(a, b) {   // compare without leaking length or position thro
   return crypto.subtle.timingSafeEqual(x, y);
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const sameOrigin = (req, url) => (req.headers.get('Origin') || url.origin) === url.origin;
+// A write must come from this page. Browsers send Origin: null on some same-site POSTs (for example under a
+// no-referrer policy), so when Origin is missing or null, go by Sec-Fetch-Site, which every current browser sends.
+function sameOrigin(req, url) {
+  const o = req.headers.get('Origin'), site = req.headers.get('Sec-Fetch-Site');
+  if (o && o !== 'null') return o === url.origin;
+  if (site) return site === 'same-origin';
+  return !o;   // a very old browser that sends neither; the SameSite=Strict cookie still keeps other sites out
+}
 
 // ---- data ----------------------------------------------------------------------------------
 async function api(req, env, url) {
@@ -140,7 +147,7 @@ async function publish(env) {
 function secure(res) {
   res.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.headers.set('X-Content-Type-Options', 'nosniff');
-  res.headers.set('Referrer-Policy', 'no-referrer');
+  res.headers.set('Referrer-Policy', 'same-origin');   // no-referrer made browsers send Origin: null on the page's own POSTs
   res.headers.set('Cache-Control', 'no-store');
   res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   return res;
