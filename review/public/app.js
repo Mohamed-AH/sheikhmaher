@@ -1,0 +1,155 @@
+// Review desk: approve, edit or skip each tweet. Decisions save to the Worker (/api/reviews).
+{
+
+const T={
+ ar:{h1:"مراجعة تغريدات الشيخ ماهر القحطاني",sub:"اعتمد التغريدة أو عدّلها أو تخطَّها. المعتمدة فقط تُنشر في الموقع.",lang:"English",
+  pending:"بانتظار المراجعة",approved:"معتمدة",skipped:"متخطاة",all:"الكل",total:"الإجمالي",
+  q:"ابحث في النص…",newest:"الأحدث أولاً",oldest:"الأقدم أولاً",liked:"الأكثر تفاعلاً",rt:"إظهار إعادات التغريد",
+  approve:"اعتماد",edit:"تعديل",skip:"تخطٍّ",undo:"إرجاع",save:"حفظ التعديل",cancel:"إلغاء",view:"عرض على X",
+  reply:"رد",retweet:"إعادة تغريد",quote:"اقتباس",edited:"معدّلة",origT:"النص الأصلي",
+  likes:"إعجاب",rts:"إعادة",pic:"صورة",
+  loading:"جارٍ تحميل التغريدات…",err:"تعذّر تحميل التغريدات. حدّث الصفحة.",none:"لا توجد تغريدات هنا.",
+  showing:(n,m)=>`عرض ${n} من ${m}`,more:"عرض المزيد",
+  exH:"تصدير المعتمدة للموقع",exP:n=>`${n} تغريدة معتمدة في هذه السنة، بالنص النهائي بعد التعديل. التنزيل يشمل كل السنوات.`,
+  dlJson:"تنزيل JSON",dlCsv:"تنزيل CSV",cp:"نسخ JSON",copied:"تم النسخ.",saved:"تم التنزيل.",failed:"لم يكتمل. جرّب النسخ.",
+  saveErr:"لم يُحفظ القرار. حاول مرة أخرى.",year:"السنة",out:"خروج",signedOut:"انتهت الجلسة. سجّل الدخول من جديد.",
+  pub:"إرسال المعتمدة إلى الموقع",pubQ:n=>`سيُنشر على موقع الشيخ ${n} تغريدة معتمدة من كل السنوات، ويحدَّث الموقع خلال دقائق. هل تريد المتابعة؟`,pubYes:"نعم، أرسلها",pubNo:"إلغاء",pubOk:n=>`أُرسلت ${n} تغريدة إلى الموقع.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات"},
+ en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"Approve, edit or skip each tweet. Only approved tweets go to the site.",lang:"العربية",
+  pending:"Pending",approved:"Approved",skipped:"Skipped",all:"All",total:"Total",
+  q:"Search the text…",newest:"Newest first",oldest:"Oldest first",liked:"Most engagement",rt:"Show retweets",
+  approve:"Approve",edit:"Edit",skip:"Skip",undo:"Undo",save:"Save edit",cancel:"Cancel",view:"View on X",
+  reply:"Reply",retweet:"Retweet",quote:"Quote",edited:"Edited",origT:"Original text",
+  likes:"likes",rts:"retweets",pic:"Picture",
+  loading:"Loading tweets…",err:"The tweets couldn't load. Refresh the page.",none:"No tweets here.",
+  showing:(n,m)=>`Showing ${n} of ${m}`,more:"Show more",
+  exH:"Export approved tweets for the site",exP:n=>`${n} approved tweets this year, with the final edited text. Downloads cover all years.`,
+  dlJson:"Download JSON",dlCsv:"Download CSV",cp:"Copy JSON",copied:"Copied.",saved:"Downloaded.",failed:"That didn't finish. Try Copy.",
+  saveErr:"The decision wasn't saved. Try again.",year:"Year",out:"Sign out",signedOut:"Your session ended. Sign in again.",
+  pub:"Send approved to the site",pubQ:n=>`This puts ${n} approved tweets from all years on the Sheikh's site, which updates within minutes. Go ahead?`,pubYes:"Yes, send them",pubNo:"Cancel",pubOk:n=>`Sent ${n} tweets to the site.`,pubOff:"Sending to the site isn't switched on yet. Use the download.",allYears:"All years"}
+};
+let lang="ar";try{lang=localStorage.getItem("smt-lang")||"ar"}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let years=[],year=0,tweets=[],reviews={},filter="pending",sort="oldest",q="",showRt=false,shown=40,editing=null,loaded=false;
+const t=k=>T[lang][k];
+const fmt=iso=>{const d=new Date(iso);
+ const g=new Intl.DateTimeFormat(lang==="ar"?"ar-SA-u-ca-gregory-nu-latn":"en-GB",{day:"numeric",month:"short",year:"numeric"}).format(d);
+ let h="";try{h=new Intl.DateTimeFormat((lang==="ar"?"ar":"en")+"-u-ca-islamic-umalqura-nu-latn",{day:"numeric",month:"long",year:"numeric"}).format(d)}catch(e){}
+ return g+(h?" · "+h:"")};
+const st=id=>reviews[id]?.status||"pending";
+const finalText=tw=>reviews[tw.id]?.text??tw.text;
+
+async function call(path,opt={}){
+ const r=await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json"},...opt});
+ if(r.status===401){location.href="/login";throw new Error("signed out")}
+ if(!r.ok)throw new Error(r.status);
+ return r.json();
+}
+function labels(){
+ document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+ for(const k of["h1","sub","lang","exH","out"])$(k).textContent=t(k);
+ $("q").placeholder=t("q");$("rtLbl").textContent=t("rt");$("year").setAttribute("aria-label",t("year"));
+ $("sort").innerHTML=["oldest","newest","liked"].map(v=>`<option value="${v}"${v===sort?" selected":""}>${esc(t(v))}</option>`).join("");
+ $("year").innerHTML=years.map(y=>`<option value="${y.year}"${y.year===year?" selected":""}>${y.year} (${y.count})</option>`).join("");
+ for(const k of["dlJson","dlCsv","pub"])$(k).textContent=t(k);$("cpJson").textContent=t("cp");$("more").textContent=t("more");
+ $("confYes").textContent=t("pubYes");$("confNo").textContent=t("pubNo");
+}
+function pool(){return tweets.filter(x=>showRt||x.kind!=="retweet")}
+function counts(){
+ const p=pool(),c={pending:0,approved:0,skipped:0};for(const x of p)c[st(x.id)]++;
+ const n=p.length||1;$("ba").style.width=c.approved/n*100+"%";$("bs").style.width=c.skipped/n*100+"%";
+ $("counts").innerHTML=["approved","skipped","pending"].map(k=>`<span><b>${c[k]}</b>${esc(t(k))}</span>`).join("")+`<span><b>${p.length}</b>${esc(t("total"))}</span>`;
+ $("chips").innerHTML=["pending","approved","skipped","all"].map(k=>`<button type="button" class="chip" data-f="${k}" aria-pressed="${k===filter}">${esc(t(k))} ${k==="all"?p.length:c[k]}</button>`).join("");
+ $("exP").textContent=t("exP")(tweets.filter(x=>st(x.id)==="approved").length);
+}
+function view(){
+ let v=pool().filter(x=>filter==="all"||st(x.id)===filter);
+ if(q){const s=q.toLowerCase();v=v.filter(x=>finalText(x).toLowerCase().includes(s)||x.text.toLowerCase().includes(s))}
+ v.sort(sort==="liked"?(a,b)=>(b.likes+b.retweets)-(a.likes+a.retweets):sort==="newest"?(a,b)=>b.date.localeCompare(a.date):(a,b)=>a.date.localeCompare(b.date));
+ return v;
+}
+function card(x){
+ const s=st(x.id),r=reviews[x.id]||{},ed=r.text!=null&&r.text!==x.text,id=esc(x.id);
+ const kind=x.kind!=="original"?`<span class="tag">${esc(t(x.kind))}${x.replyTo?" @"+esc(x.replyTo):""}${x.retweetOf?" @"+esc(x.retweetOf):""}</span>`:"";
+ const sTag=s!=="pending"?`<span class="tag ${s==="approved"?"ok":""}">${esc(t(s))}</span>`:"";
+ const eTag=ed?`<span class="tag ed">${esc(t("edited"))}</span>`:"";
+ const link=/^https:\/\/(x|twitter)\.com\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(t("view"))}</a>`:"";
+ const body=editing===x.id
+  ?`<textarea id="ed-${id}" dir="auto" aria-label="${esc(t("edit"))}">${esc(finalText(x))}</textarea>
+    <div class="acts"><button type="button" class="ap" data-a="save" data-id="${id}">${esc(t("save"))}</button><button type="button" data-a="cancel" data-id="${id}">${esc(t("cancel"))}</button></div>`
+  :`<p class="txt" dir="auto">${esc(finalText(x))}</p>
+    ${(x.media||[]).filter(m=>/^https:\/\/pbs\.twimg\.com\//.test(m.url)).map((m,i)=>`<a class="media" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(t("pic"))} ${i+1}</a>`).join(" ")}
+    ${ed?`<details class="orig"><summary>${esc(t("origT"))}</summary><p class="txt" dir="auto">${esc(x.text)}</p></details>`:""}
+    <div class="acts">${s==="pending"
+     ?`<button type="button" class="ap" data-a="approve" data-id="${id}">${esc(t("approve"))}</button><button type="button" data-a="edit" data-id="${id}">${esc(t("edit"))}</button><button type="button" data-a="skip" data-id="${id}">${esc(t("skip"))}</button>`
+     :`<button type="button" data-a="edit" data-id="${id}">${esc(t("edit"))}</button><button type="button" data-a="undo" data-id="${id}">${esc(t("undo"))}</button>`}${link}</div>`;
+ return `<article class="card ${s}" id="c-${id}">
+  <div class="meta"><span>${esc(fmt(x.date))}</span>${kind}${sTag}${eTag}<span>${Number(x.likes)||0} ${esc(t("likes"))} · ${Number(x.retweets)||0} ${esc(t("rts"))}</span></div>${body}</article>`;
+}
+function render(){
+ labels();counts();
+ if(!loaded)return;
+ const v=view();
+ $("note").textContent=t("showing")(Math.min(shown,v.length),v.length);
+ $("list").innerHTML=v.length?v.slice(0,shown).map(card).join(""):`<p class="empty">${esc(t("none"))}</p>`;
+ $("more").hidden=v.length<=shown;
+ if(editing){const e=$("ed-"+editing);if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
+}
+const saving={};
+async function saveReview(id,data){
+ if(saving[id])return;saving[id]=1;
+ const prev=reviews[id];reviews[id]={...(prev||{}),...data};render();
+ try{reviews[id]=await call("/api/reviews/"+id,{method:"PUT",body:JSON.stringify({year,status:reviews[id].status,text:reviews[id].text??null})});$("msg").textContent=""}
+ catch(e){reviews[id]=prev;render();$("msg").textContent=t("saveErr")}
+ finally{delete saving[id]}
+}
+async function loadYear(y){
+ year=y;loaded=false;tweets=[];reviews={};editing=null;shown=40;render();$("note").textContent=t("loading");
+ try{const [tw,rv]=await Promise.all([call("/api/tweets?year="+y),call("/api/reviews?year="+y)]);
+  if(year!==y)return;tweets=tw;reviews=rv;loaded=true;try{localStorage.setItem("smt-year",y)}catch(_){}render()}
+ catch(e){$("note").textContent=t("err")}
+}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.id==="lang"){lang=lang==="ar"?"en":"ar";try{localStorage.setItem("smt-lang",lang)}catch(_){}render();return}
+ if(b.dataset.f){filter=b.dataset.f;shown=40;render();return}
+ if(b.id==="more"){shown+=40;render();return}
+ const id=b.dataset.id,a=b.dataset.a;if(!a)return;
+ const tw=tweets.find(x=>x.id===id);
+ if(a==="approve")saveReview(id,{status:"approved"});
+ else if(a==="skip")saveReview(id,{status:"skipped"});
+ else if(a==="undo")saveReview(id,{status:"pending"});
+ else if(a==="edit"){editing=id;render()}
+ else if(a==="cancel"){editing=null;render()}
+ else if(a==="save"){const v=$("ed-"+id).value.trim();editing=null;saveReview(id,{status:"approved",text:v&&v!==tw.text?v:null})}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&editing){editing=null;render()}});
+$("q").addEventListener("input",e=>{q=e.target.value.trim();shown=40;render()});
+$("sort").addEventListener("change",e=>{sort=e.target.value;render()});
+$("year").addEventListener("change",e=>loadYear(Number(e.target.value)));
+$("showRt").addEventListener("change",e=>{showRt=e.target.checked;render()});
+
+// exports cover every year, so they come from the Worker
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
+const csv=rows=>{const c=v=>'"'+String(v).replace(/"/g,'""')+'"';return "\ufeff"+["id,date,text,edited,url"].concat(rows.map(r=>[r.id,r.date,r.text,r.edited,r.url].map(c).join(","))).join("\r\n")};
+function save(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+$("dlJson").addEventListener("click",()=>call("/api/approved").then(r=>{save(`approved-tweets-${stamp()}.json`,JSON.stringify(r,null,1),"application/json");$("msg").textContent=t("saved")}).catch(()=>$("msg").textContent=t("failed")));
+$("dlCsv").addEventListener("click",()=>call("/api/approved").then(r=>{save(`approved-tweets-${stamp()}.csv`,csv(r),"text/csv");$("msg").textContent=t("saved")}).catch(()=>$("msg").textContent=t("failed")));
+$("cpJson").addEventListener("click",()=>call("/api/approved").then(r=>navigator.clipboard.writeText(JSON.stringify(r,null,1))).then(()=>$("msg").textContent=t("copied")).catch(()=>$("msg").textContent=t("failed")));
+let pending=0;
+$("pub").addEventListener("click",()=>call("/api/approved").then(r=>{pending=r.length;$("confP").textContent=t("pubQ")(r.length);$("conf").hidden=false;$("confYes").focus()}).catch(()=>$("msg").textContent=t("failed")));
+$("confNo").addEventListener("click",()=>{$("conf").hidden=true});
+$("confYes").addEventListener("click",async()=>{
+ $("confYes").disabled=true;
+ try{const r=await fetch("/api/publish",{method:"POST",credentials:"same-origin"});const j=await r.json().catch(()=>({}));
+  $("msg").textContent=r.status===501?t("pubOff"):r.ok?t("pubOk")(j.count):t("failed")}
+ catch(e){$("msg").textContent=t("failed")}
+ finally{$("confYes").disabled=false;$("conf").hidden=true}
+});
+
+$("dlJson").hidden=$("dlCsv").hidden=false;
+render();$("note").textContent=t("loading");
+call("/api/years").then(r=>{years=r.years;if(!years.length){$("note").textContent=t("none");return}
+ let y=0;try{y=Number(localStorage.getItem("smt-year"))}catch(_){}
+ loadYear(years.some(x=>x.year===y)?y:years[0].year)}).catch(()=>$("note").textContent=t("err"));
+}

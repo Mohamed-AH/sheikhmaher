@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS reviews (
+  id TEXT PRIMARY KEY,          -- tweet id
+  year INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'skipped')),
+  text TEXT,                    -- edited wording, or NULL to keep the tweet as written
+  at TEXT NOT NULL              -- when the decision was made (UTC)
+);
+CREATE INDEX IF NOT EXISTS reviews_year ON reviews (year);
+CREATE TABLE IF NOT EXISTS logins (ip TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS logins_ip ON logins (ip, at);
