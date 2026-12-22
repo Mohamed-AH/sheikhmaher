@@ -17,6 +17,9 @@ it reads its public pages, builds a clean catalog, and links/streams the origina
 - `tools/video_titles.py` → `data/video_titles.json` — YouTube titles for the videos the original site embeds without a name (nightly, new videos only)
 - `tools/video_groups.json` — the topics the video series are shown under, by the original site's series id; a new series lands in «مرئيات متنوعة» until it is placed (listed in `data/report.json` → `video_groups_unplaced`)
 
+- `tweets/collected/<year>.json` — the Sheikh's tweets from X (@MAAHERALQAHTANY), one file per year, merged from Apify exports by `tools/tweets_merge.py`. Not shown on the site; the review desk reads them
+- `review/` — the password-locked review desk on Cloudflare, where the Sheikh approves, edits or skips each tweet (setup in `review/README.md`)
+
 ## Refresh the data
 `tools/refresh.sh` re-crawls the site and rebuilds `data/catalog.json` (it refuses to overwrite the
 catalog if the new crawl has fewer than 90% of the previous items). The GitHub Actions workflow in

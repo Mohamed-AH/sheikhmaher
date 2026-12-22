@@ -1,2 +1,5 @@
 artifact.html
 __pycache__/
+.dev.vars
+.wrangler/
+tweets/raw/
