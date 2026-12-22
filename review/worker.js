@@ -1,7 +1,8 @@
 // Review desk for the Sheikh's tweets, behind one shared password.
 // Tweets are read from this repo (tweets/collected/*.json on main); decisions are kept in D1.
-// Routes: GET /login, POST /login, POST /logout, GET /api/years, GET /api/tweets?year=,
+// Routes: GET /login, POST /login, POST /logout, GET /api/years, GET /api/topics, GET /api/tweets?year=,
 //         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish
+// Topics: tweets/topics.json holds the topic list and a suggestion per tweet; the Sheikh's own choice is kept in D1.
 const DAY = 86400;
 const SESSION_DAYS = 30;
 const MAX_TRIES = 8;            // wrong passwords per IP per 15 minutes
@@ -68,25 +69,33 @@ async function api(req, env, url) {
     const { results } = await env.DB.prepare("SELECT year, status, COUNT(*) AS n FROM reviews WHERE status != 'pending' GROUP BY year, status").all();
     return json({ years: idx.years.map(y => ({ ...y, approved: count(results, y.year, 'approved'), skipped: count(results, y.year, 'skipped') })) });
   }
+  if (p === '/api/topics' && req.method === 'GET') return json((await repoJson(env, 'tweets/topics.json')).topics);
   if (p === '/api/tweets' && req.method === 'GET') {
     const year = yearOf(url);
-    return year ? json(await repoJson(env, `tweets/collected/${year}.json`)) : json({ error: 'year' }, 400);
+    if (!year) return json({ error: 'year' }, 400);
+    const [tweets, tp] = await Promise.all([repoJson(env, `tweets/collected/${year}.json`), repoJson(env, 'tweets/topics.json')]);
+    return json(tweets.map(t => tp.tags[t.id] ? { ...t, sug: tp.tags[t.id] } : t));
   }
   if (p === '/api/reviews' && req.method === 'GET') {
     const year = yearOf(url);
     if (!year) return json({ error: 'year' }, 400);
-    const { results } = await env.DB.prepare('SELECT id, status, text, at FROM reviews WHERE year = ?').bind(year).all();
-    return json(Object.fromEntries(results.map(r => [r.id, r])));
+    const { results } = await env.DB.prepare('SELECT id, status, text, topics, at FROM reviews WHERE year = ?').bind(year).all();
+    return json(Object.fromEntries(results.map(r => [r.id, { ...r, topics: r.topics ? JSON.parse(r.topics) : null }])));
   }
   const m = p.match(/^\/api\/reviews\/(\d{1,25})$/);
   if (m && req.method === 'PUT') {
     const b = await req.json();
     if (!['pending', 'approved', 'skipped'].includes(b.status) || !Number.isInteger(b.year)) return json({ error: 'bad body' }, 400);
     const text = typeof b.text === 'string' && b.text.trim() ? b.text.trim().slice(0, 5000) : null;
+    let topics = null;
+    if (Array.isArray(b.topics)) {
+      const keys = new Set((await repoJson(env, 'tweets/topics.json')).topics.map(t => t.key));
+      topics = [...new Set(b.topics)].filter(k => keys.has(k)).slice(0, 3);
+    }
     const at = new Date().toISOString();
-    await env.DB.prepare('INSERT INTO reviews (id, year, status, text, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET status = ?3, text = ?4, at = ?5')
-      .bind(m[1], b.year, b.status, text, at).run();
-    return json({ id: m[1], status: b.status, text, at });
+    await env.DB.prepare('INSERT INTO reviews (id, year, status, text, topics, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET status = ?3, text = ?4, topics = ?5, at = ?6')
+      .bind(m[1], b.year, b.status, text, topics ? JSON.stringify(topics) : null, at).run();
+    return json({ id: m[1], status: b.status, text, topics, at });
   }
   if (p === '/api/approved' && req.method === 'GET') return json(await approved(env));
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
@@ -105,7 +114,8 @@ async function repoJson(env, path) {
 
 // every approved tweet, oldest first, with the final wording
 async function approved(env) {
-  const { results } = await env.DB.prepare("SELECT id, year, text FROM reviews WHERE status = 'approved'").all();
+  const { results } = await env.DB.prepare("SELECT id, year, text, topics FROM reviews WHERE status = 'approved'").all();
+  const tp = await repoJson(env, 'tweets/topics.json');
   const byYear = {};
   for (const r of results) (byYear[r.year] ||= []).push(r);
   const out = [];
@@ -113,7 +123,8 @@ async function approved(env) {
     const tweets = new Map((await repoJson(env, `tweets/collected/${y}.json`)).map(t => [t.id, t]));
     for (const r of rows) {
       const t = tweets.get(r.id);
-      if (t) out.push({ id: t.id, date: t.date, text: r.text ?? t.text, edited: r.text != null && r.text !== t.text, url: t.url, ...(t.hashtags ? { hashtags: t.hashtags } : {}) });
+      if (t) out.push({ id: t.id, date: t.date, text: r.text ?? t.text, edited: r.text != null && r.text !== t.text, url: t.url,
+        topics: r.topics ? JSON.parse(r.topics) : tp.tags[t.id] || [], ...(t.hashtags ? { hashtags: t.hashtags } : {}) });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -122,13 +133,13 @@ async function approved(env) {
 // "Send to site": writes data/tweets.json on main, which redeploys the site. Needs GH_TOKEN.
 async function publish(env) {
   if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
-  const items = await approved(env);
+  const [items, tp] = await Promise.all([approved(env), repoJson(env, 'tweets/topics.json')]);
   const path = 'data/tweets.json';
   const api = `https://api.github.com/repos/${env.REPO}/contents/${path}`;
   const h = { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28' };
   const cur = await fetch(api + '?ref=main', { headers: h });
   const sha = cur.ok ? (await cur.json()).sha : undefined;
-  const body = JSON.stringify({ updated: new Date().toISOString(), count: items.length, tweets: items }, null, 1) + '\n';
+  const body = JSON.stringify({ updated: new Date().toISOString(), count: items.length, topics: tp.topics, tweets: items }, null, 1) + '\n';
   const bytes = enc.encode(body);
   let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const r = await fetch(api, { method: 'PUT', headers: h, body: JSON.stringify({ message: `Publish ${items.length} approved tweets`, content: btoa(bin), branch: 'main', ...(sha ? { sha } : {}) }) });

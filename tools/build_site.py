@@ -287,6 +287,36 @@ for i, c in C.items():
     page(path, c['t'], desc, body, crumbs=[(n, p) for n, p in cr], noindex=c['n'] == 0, extra_ld=ld)
     if c['n']: sitemap.append((path, .6 if c['up'] is None else .5))
 
+# the Sheikh's tweets, once some are approved on the review desk (data/tweets.json; see review/)
+TWP = os.path.join(ROOT, 'data', 'tweets.json')
+TWD = json.load(open(TWP, encoding='utf-8')) if os.path.exists(TWP) else {}
+TWEETS = sorted(TWD.get('tweets', []), key=lambda t: t['date'], reverse=True)
+if TWEETS:
+    TOPICS = [x for x in TWD.get('topics', []) if any(x['key'] in t.get('topics', []) for t in TWEETS)]
+    def tweet_html(t):
+        return (f'<article class="tweet"><p class="tw-text" dir="auto">{e(t["text"])}</p><div class="tw-foot"><a class="tw-date" href="tweet/{e(t["id"])}/">'
+                f'<span class="g">{e(t["date"][:10])}</span></a><div class="tw-topics">'
+                + ''.join(f'<a class="tw-topic" href="tweets/{e(x["key"])}/">{e(x["t"])}</a>' for x in TOPICS if x['key'] in t.get('topics', []))
+                + '</div></div></article>')
+    def topic_bar(cur):
+        return ('<nav class="tw-topicbar" aria-label="الموضوعات"><a href="tweets/"' + ('' if cur else ' aria-current="page"') + f'>الكل <span class="num">{N(len(TWEETS))}</span></a>'
+                + ''.join(f'<a href="tweets/{e(x["key"])}/"' + (' aria-current="page"' if x['key'] == cur else '') + f'>{e(x["t"])} <span class="num">{N(sum(x["key"] in t.get("topics", []) for t in TWEETS))}</span></a>' for x in TOPICS)
+                + '</nav>')
+    byline = '<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X، بعد مراجعته لها</p>'
+    cr = [('الرئيسية', ''), ('التغريدات', 'tweets/')]
+    page('tweets/', 'تغريدات الشيخ', f'تغريدات {SHEIKH} على منصة X، مرتبة حسب الموضوع والتاريخ.',
+         f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(cr)}<h1 class="kufi">تغريدات الشيخ</h1>{byline}{topic_bar("")}</div></div>'
+         f'<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in TWEETS[:60]) + '</div></div>', crumbs=cr)
+    sitemap.append(('tweets/', .7))
+    for x in TOPICS:
+        ts = [t for t in TWEETS if x['key'] in t.get('topics', [])]
+        path = f'tweets/{x["key"]}/'
+        crx = cr + [(x['t'], path)]
+        page(path, f'{x["t"]} | تغريدات الشيخ', f'تغريدات {SHEIKH} في {x["t"]}: {N(len(ts))} تغريدة.',
+             f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crx)}<h1 class="kufi">{e(x["t"])}</h1>{byline}{topic_bar(x["key"])}</div></div>'
+             f'<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx)
+        sitemap.append((path, .6))
+
 # 404: same shell; the app routes it client-side, and unknown paths show its "not found" view
 page('404.html', 'الصفحة غير موجودة', 'الصفحة غير موجودة.', '<div class="wrap"><div class="empty-note">الصفحة غير موجودة. <a href="">العودة للرئيسية</a></div></div>', noindex=True)
 
@@ -305,6 +335,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 {'  X-Robots-Tag: noindex' + chr(10) if os.environ.get('CF_PAGES_URL') and os.environ.get('CF_PAGES_BRANCH') != 'main' else ''}  X-Frame-Options: DENY
 /data/catalog.json
+  Cache-Control: public, max-age=0, must-revalidate
+/data/tweets.json
   Cache-Control: public, max-age=0, must-revalidate
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable

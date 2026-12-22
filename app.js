@@ -33,7 +33,7 @@ const hasFile = u => !!safeUrl(u) && !/^https?:\/\/[^/]+\/?$/i.test(u);
 // ---------- routing: clean paths on the real site (/book/16/), #c-16 in the single-file preview ----------
 const PATH_MODE = !!document.querySelector('base[data-router="path"]');
 const BASE = PATH_MODE ? new URL(document.baseURI).pathname : '';
-const toPath = r => !r ? '' : r.startsWith('c-') ? `book/${r.slice(2)}/` : r.startsWith('s-') ? `section/${r.slice(2)}/` : r.startsWith('t-') ? `text/${r.slice(2)}/` : r + '/';
+const toPath = r => !r ? '' : r.startsWith('c-') ? `book/${r.slice(2)}/` : r.startsWith('s-') ? `section/${r.slice(2)}/` : r.startsWith('t-') ? `text/${r.slice(2)}/` : r.startsWith('tw-') ? `tweets/${r.slice(3)}/` : r.startsWith('tweet-') ? `tweet/${r.slice(6)}/` : r + '/';
 function fromPath() {
   let p = decodeURIComponent(location.pathname);
   if (p.startsWith(BASE)) p = p.slice(BASE.length);
@@ -42,6 +42,8 @@ function fromPath() {
   if ((m = p.match(/^book\/(\d+)$/))) return 'c-' + m[1];
   if ((m = p.match(/^section\/([\w-]+)$/))) return 's-' + m[1];
   if ((m = p.match(/^text\/([\w-]+)$/))) return 't-' + m[1];
+  if ((m = p.match(/^tweets\/([\w-]+)$/))) return 'tw-' + m[1];
+  if ((m = p.match(/^tweet\/(\d+)$/))) return 'tweet-' + m[1];
   return p;
 }
 const L = r => PATH_MODE ? BASE + toPath(r) : '#' + r;
@@ -667,6 +669,94 @@ function setMine(next) {
 }
 const notFound = () => `<div class="wrap"><div class="empty-note">الصفحة غير موجودة. <a href="#" style="color:var(--brand)">العودة للرئيسية</a></div></div>`;
 
+// ---------- the Sheikh's tweets (data/tweets.json, written by the review desk in review/) ----------
+let TW = null, twLoading = null;  // {topics, tweets, byTopic}
+const twFilter = { y: '', m: '', q: '', sort: 'new', topic: null };
+const HPARTS = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'Asia/Riyadh' });
+const GDATE = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
+function loadTweets() {
+  if (TW || twLoading) return twLoading;
+  twLoading = fetch('data/tweets.json').then(r => r.ok ? r.json() : { tweets: [] }).catch(() => ({ tweets: [] })).then(d => {
+    const topics = Array.isArray(d.topics) ? d.topics : [];
+    const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(t => {
+      const dt = new Date(t.date), p = {}; HPARTS.formatToParts(dt).forEach(x => p[x.type] = x.value);
+      return { ...t, topics: Array.isArray(t.topics) ? t.topics : [], hy: Number(p.year), hm: Number(p.month), h: `${p.year}-${p.month}-${p.day}`, g: GDATE.format(dt), nt: norm(t.text) };
+    }).sort((a, b) => b.date.localeCompare(a.date));
+    const byTopic = {}; for (const t of tweets) for (const k of t.topics) (byTopic[k] ||= []).push(t);
+    TW = { topics: topics.filter(x => byTopic[x.key]), tweets, byTopic, ids: new Map(tweets.map(t => [t.id, t])) };
+    if (/^(tweets|tw-|tweet-)/.test(current())) route();
+  });
+  return twLoading;
+}
+const twTopic = k => TW && TW.topics.find(x => x.key === k);
+const twLink = t => (PATH_MODE ? location.origin : location.href.split('#')[0]) + L('tweet-' + t.id);
+function tweetCard(t) {
+  const x = safeUrl(t.url) && /^https:\/\/(x|twitter)\.com\//.test(t.url) ? t.url : '';
+  return `<article class="tweet" id="tw${esc(t.id)}">
+    <p class="tw-text" dir="auto">${esc(t.text)}</p>
+    <div class="tw-foot">
+      <a class="tw-date" href="#tweet-${esc(t.id)}"><span>${hdate(t.h)}</span><span class="g">${esc(t.g)}</span></a>
+      <div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>
+      <div class="tw-acts">
+        <button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+        <button class="icon-btn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></button>
+        ${x ? `<a class="icon-btn" href="${esc(x)}" target="_blank" rel="noopener" aria-label="التغريدة على منصة X" title="على منصة X">${I.ext}</a>` : ''}
+      </div>
+    </div></article>`;
+}
+function twList(topicKey) {
+  const base = topicKey ? (TW.byTopic[topicKey] || []) : TW.tweets, nq = norm(twFilter.q);
+  let v = base.filter(t => (!twFilter.y || t.hy === Number(twFilter.y)) && (!twFilter.m || t.hm === Number(twFilter.m)) && (!nq || t.nt.includes(nq)));
+  if (twFilter.sort === 'old') v = v.slice().reverse();
+  return { v, base };
+}
+function twResults(topicKey) {
+  const { v } = twList(topicKey);
+  return `<p class="tw-count num" role="status">${v.length ? `${N(v.length)} تغريدة` : ''}</p>` + (v.length ? `<div class="tweets">${paged(v, tweetCard, 30)}</div>` : `<div class="empty-note">لا توجد تغريدات تطابق هذا الاختيار.</div>`);
+}
+function viewTweets(topicKey) {
+  if (!TW) { loadTweets(); return `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="skeleton">جارٍ تحميل التغريدات…</div></div>`; }
+  const tp = topicKey && twTopic(topicKey);
+  if (topicKey && !tp) return notFound();
+  if (!TW.tweets.length) return `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="empty-note">لم تُنشر تغريدات بعد.</div></div>`;
+  if (twFilter.topic !== topicKey) Object.assign(twFilter, { y: '', m: '', q: '', topic: topicKey });  // a new topic starts unfiltered
+  const base = topicKey ? TW.byTopic[topicKey] : TW.tweets;
+  const years = [...new Set(base.map(t => t.hy))].sort((a, b) => b - a);
+  if (twFilter.y && !years.includes(Number(twFilter.y))) twFilter.y = '';
+  return `<div class="page-head tw-head"><div class="wrap">
+    <div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span>${tp ? `<a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${esc(tp.t)}</span>` : '<span>التغريدات</span>'}</div>
+    <h1 class="kufi">${tp ? esc(tp.t) : 'تغريدات الشيخ'}</h1>
+    <p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X، بعد مراجعته لها</p>
+    <nav class="tw-topicbar" aria-label="الموضوعات"><a href="#tweets"${tp ? '' : ' aria-current="page"'}>الكل <span class="num">${N(TW.tweets.length)}</span></a>${TW.topics.map(x => `<a href="#tw-${esc(x.key)}"${x.key === topicKey ? ' aria-current="page"' : ''}>${esc(x.t)} <span class="num">${N(TW.byTopic[x.key].length)}</span></a>`).join('')}</nav>
+    <div class="toolbar tw-tools">
+      <input class="filter" id="twQ" type="search" placeholder="ابحث في التغريدات" aria-label="ابحث في التغريدات" value="${esc(twFilter.q)}" autocomplete="off">
+      <select class="filter tw-sel" id="twY" aria-label="السنة الهجرية"><option value="">كل السنوات</option>${years.map(y => `<option value="${y}"${String(y) === twFilter.y ? ' selected' : ''}>${Y(y)}هـ</option>`).join('')}</select>
+      <select class="filter tw-sel" id="twM" aria-label="الشهر الهجري"><option value="">كل الشهور</option>${HMONTHS.map((m, i) => `<option value="${i + 1}"${String(i + 1) === twFilter.m ? ' selected' : ''}>${m}</option>`).join('')}</select>
+      <select class="filter tw-sel" id="twS" aria-label="الترتيب"><option value="new"${twFilter.sort === 'new' ? ' selected' : ''}>الأحدث أولاً</option><option value="old"${twFilter.sort === 'old' ? ' selected' : ''}>الأقدم أولاً</option></select>
+    </div></div></div>
+    <div class="wrap tw-body" id="twBody" data-topic="${esc(topicKey || '')}">${twResults(topicKey)}</div>`;
+}
+function viewTweet(id) {
+  if (!TW) { loadTweets(); return `<div class="wrap"><div class="skeleton">جارٍ تحميل التغريدة…</div></div>`; }
+  const t = TW.ids.get(id); if (!t) return notFound();
+  return `<div class="page-head tw-head"><div class="wrap"><div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span><a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${hdate(t.h)}</span></div>
+    <h1 class="kufi">تغريدة للشيخ</h1></div></div><div class="wrap tw-body"><div class="tweets one">${tweetCard(t)}</div>
+    <p style="margin-top:18px"><a class="btn" href="#tweets">كل التغريدات</a></p></div>`;
+}
+function refreshTweets() { const b = $('#twBody'); if (!b) return; pagers = {}; b.innerHTML = twResults(b.dataset.topic || ''); fixLinks(b); }
+document.addEventListener('input', e => {
+  const id = e.target.id; if (!/^tw[QYMS]$/.test(id)) return;
+  if (id === 'twQ') { twFilter.q = e.target.value; clearTimeout(window.__twt); window.__twt = setTimeout(refreshTweets, 200); return; }
+  twFilter[{ twY: 'y', twM: 'm', twS: 'sort' }[id]] = e.target.value; refreshTweets();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b || !TW) return;
+  const t = TW.ids.get(b.dataset.twcopy || b.dataset.twshare); if (!t) return;
+  const text = `${t.text}\n\n— فضيلة الشيخ ماهر بن ظافر القحطاني، ${hdate(t.h)}`, url = twLink(t);
+  if (b.dataset.twshare && navigator.share) { navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text, url }).catch(() => { }); return; }
+  navigator.clipboard.writeText(b.dataset.twshare ? url : text + '\n' + url).then(() => toast(b.dataset.twshare ? 'نُسخ رابط التغريدة' : 'نُسخت التغريدة')).catch(() => toast('تعذّر النسخ'));
+});
+
 // ---------- router ----------
 let lastQuery = '';
 function route() {
@@ -677,6 +767,9 @@ function route() {
   else if (h === 'start') { html = viewStart(); nav = 'start'; }
   else if (h === 'library') { html = viewLibrary(); nav = 'library'; }
   else if (h === 'mine') { html = viewMine(); nav = 'mine'; }
+  else if (h === 'tweets') { html = viewTweets(''); nav = 'tweets'; title = 'التغريدات'; }
+  else if (h.startsWith('tw-')) { html = viewTweets(h.slice(3)); nav = 'tweets'; title = twTopic(h.slice(3))?.t || 'التغريدات'; }
+  else if (h.startsWith('tweet-')) { html = viewTweet(h.slice(6)); nav = 'tweets'; title = 'تغريدة'; }
 
   else if (h === 'search') {
     if (PATH_MODE && !lastQuery) lastQuery = new URLSearchParams(location.search).get('q') || '';
@@ -1084,7 +1177,7 @@ if (PATH_MODE) {
   });
   // old #c-16 style links still work
   const legacy = location.hash.slice(1);
-  if (/^(c-\d+|[st]-[\w-]+|start|library|mine|search)$/.test(legacy)) history.replaceState(null, '', L(legacy));
+  if (/^(c-\d+|[st]-[\w-]+|tw-[\w-]+|tweet-\d+|start|library|mine|search|tweets)$/.test(legacy)) history.replaceState(null, '', L(legacy));
 } else window.addEventListener('hashchange', route);
 
 // ---------- boot ----------
@@ -1094,6 +1187,8 @@ function boot(data) {
   fixLinks(document);
   if (data.built) $('#built').textContent = 'آخر تحديث للفهرس: ' + new Date(data.built).toLocaleDateString('ar-SA-u-ca-islamic-umalqura', { year: 'numeric', month: 'long', day: 'numeric' });
   route();
+  // the tweets link shows once some tweets are published
+  loadTweets().then(() => document.querySelectorAll('[data-nav="tweets"]').forEach(a => a.hidden = !TW.tweets.length));
   const last = store.get('last', null);
   if (last && playable(lessonIndex.get(last.id)?.l)) {
     const v = lessonIndex.get(last.id), sq = store.get('queue', null);
