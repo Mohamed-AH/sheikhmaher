@@ -669,87 +669,168 @@ function setMine(next) {
 }
 const notFound = () => `<div class="wrap"><div class="empty-note">الصفحة غير موجودة. <a href="#" style="color:var(--brand)">العودة للرئيسية</a></div></div>`;
 
-// ---------- the Sheikh's tweets (data/tweets.json, written by the review desk in review/) ----------
-let TW = null, twLoading = null;  // {topics, tweets, byTopic}
-const twFilter = { y: '', m: '', q: '', sort: 'new', topic: null };
-const HPARTS = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'Asia/Riyadh' });
-const GDATE = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
+// ---------- the Sheikh's tweets: built by tools/tweets_publish.py (option A: all worth keeping, minus what he hides) ----------
+// views: «فائدة اليوم» (#tweets), a topic (#tw-<key>), the years (#tw-time), one tweet (#tweet-<id>); search works on all of them
+let TW = null, twLoading = null;
+const twF = { y: '', m: '', q: '', sort: 'new', topic: null };  // filters on a topic page
+const twS = { q: '', t: '', y: '', f: false };                    // the search box
+let twYear = null;
+const HP = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'Asia/Riyadh' });
+const GD = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
+const hparts = d => { const p = {}; HP.formatToParts(d).forEach(x => p[x.type] = x.value); return [Number(p.year), Number(p.month), Number(p.day)]; };
+const twStem = w => { w = norm(w); for (const p of ['وال', 'فال', 'بال', 'كال', 'لل', 'ال']) if (w.startsWith(p) && w.length - p.length >= 2) return w.slice(p.length); return /^[وفبل]/.test(w) && w.length > 3 ? w.slice(1) : w; };
 function loadTweets() {
   if (TW || twLoading) return twLoading;
-  twLoading = fetch('data/tweets.json').then(r => r.ok ? r.json() : { tweets: [] }).catch(() => ({ tweets: [] })).then(d => {
+  const src = document.querySelector('meta[name="tweets"]')?.content || 'data/tweets.json';
+  twLoading = fetch(src).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(d => {
     const topics = Array.isArray(d.topics) ? d.topics : [];
-    const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(t => {
-      const dt = new Date(t.date), p = {}; HPARTS.formatToParts(dt).forEach(x => p[x.type] = x.value);
-      return { ...t, topics: Array.isArray(t.topics) ? t.topics : [], hy: Number(p.year), hm: Number(p.month), h: `${p.year}-${p.month}-${p.day}`, g: GDATE.format(dt), nt: norm(t.text) };
-    }).sort((a, b) => b.date.localeCompare(a.date));
+    const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(([id, date, text, tp, f, dl]) => {
+      const dt = new Date(date), [hy, hm, hd] = hparts(dt);
+      return { id: String(id), date, text: String(text), topics: Array.isArray(tp) ? tp : [], f: !!f, daily: !!dl, hy, hm, hd, h: `${hy}-${hm}-${hd}`, g: GD.format(dt), nt: norm(text) };
+    });
     const byTopic = {}; for (const t of tweets) for (const k of t.topics) (byTopic[k] ||= []).push(t);
-    TW = { topics: topics.filter(x => byTopic[x.key]), tweets, byTopic, ids: new Map(tweets.map(t => [t.id, t])) };
+    TW = { topics: topics.filter(x => byTopic[x.key]), tweets, byTopic, ids: new Map(tweets.map(t => [t.id, t])), benefit: tweets.filter(t => t.daily).sort((a, b) => a.id.localeCompare(b.id)) };
     if (/^(tweets|tw-|tweet-)/.test(current())) route();
   });
   return twLoading;
 }
 const twTopic = k => TW && TW.topics.find(x => x.key === k);
 const twLink = t => (PATH_MODE ? location.origin : location.href.split('#')[0]) + L('tweet-' + t.id);
-function tweetCard(t) {
-  const x = safeUrl(t.url) && /^https:\/\/(x|twitter)\.com\//.test(t.url) ? t.url : '';
-  return `<article class="tweet" id="tw${esc(t.id)}">
-    <p class="tw-text" dir="auto">${esc(t.text)}</p>
-    <div class="tw-foot">
-      <a class="tw-date" href="#tweet-${esc(t.id)}"><span>${hdate(t.h)}</span><span class="g">${esc(t.g)}</span></a>
-      <div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>
-      <div class="tw-acts">
-        <button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
-        <button class="icon-btn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></button>
-        ${x ? `<a class="icon-btn" href="${esc(x)}" target="_blank" rel="noopener" aria-label="التغريدة على منصة X" title="على منصة X">${I.ext}</a>` : ''}
-      </div>
-    </div></article>`;
+const todayH = () => hparts(new Date());
+const dayNo = () => Math.floor((Date.now() + 3 * 3600e3) / 864e5);   // changes at midnight in Makkah
+function twHL(text, terms) {
+  if (!terms.length) return esc(text);
+  const ch = [...text]; let n = ''; const map = [];
+  ch.forEach((c, i) => { const k = norm(c); for (let j = 0; j < k.length; j++) { n += k[j]; map.push(i); } });
+  const on = new Array(ch.length).fill(false);
+  for (const w of terms) { let i = n.indexOf(w); while (i >= 0) { for (let j = i; j < i + w.length; j++) on[map[j]] = true; i = n.indexOf(w, i + w.length); } }
+  let out = '', open = false;
+  ch.forEach((c, i) => { if (on[i] !== open) { out += on[i] ? '<mark>' : '</mark>'; open = on[i]; } out += esc(c); });
+  return out + (open ? '</mark>' : '');
 }
-function twList(topicKey) {
-  const base = topicKey ? (TW.byTopic[topicKey] || []) : TW.tweets, nq = norm(twFilter.q);
-  let v = base.filter(t => (!twFilter.y || t.hy === Number(twFilter.y)) && (!twFilter.m || t.hm === Number(twFilter.m)) && (!nq || t.nt.includes(nq)));
-  if (twFilter.sort === 'old') v = v.slice().reverse();
-  return { v, base };
+const ICO = {
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+};
+const twActs = t => `<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ">${ICO.copy}</button><button class="icon-btn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة">${ICO.share}</button></div>`;
+const twTopics = t => `<div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>`;
+function tweetCard(t, terms = []) {
+  return `<article class="tweet${t.f ? ' feat' : ''}"><p class="tw-text" dir="auto">${twHL(t.text, terms)}</p>
+    <div class="tw-foot"><a class="tw-date" href="#tweet-${esc(t.id)}"><span>${hdate(t.h)}</span><span class="g">${esc(t.g)}</span></a>${twTopics(t)}${twActs(t)}</div></article>`;
 }
-function twResults(topicKey) {
-  const { v } = twList(topicKey);
-  return `<p class="tw-count num" role="status">${v.length ? `${N(v.length)} تغريدة` : ''}</p>` + (v.length ? `<div class="tweets">${paged(v, tweetCard, 30)}</div>` : `<div class="empty-note">لا توجد تغريدات تطابق هذا الاختيار.</div>`);
-}
-function viewTweets(topicKey) {
-  if (!TW) { loadTweets(); return `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="skeleton">جارٍ تحميل التغريدات…</div></div>`; }
-  const tp = topicKey && twTopic(topicKey);
-  if (topicKey && !tp) return notFound();
-  if (!TW.tweets.length) return `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="empty-note">لم تُنشر تغريدات بعد.</div></div>`;
-  if (twFilter.topic !== topicKey) Object.assign(twFilter, { y: '', m: '', q: '', topic: topicKey });  // a new topic starts unfiltered
-  const base = topicKey ? TW.byTopic[topicKey] : TW.tweets;
-  const years = [...new Set(base.map(t => t.hy))].sort((a, b) => b - a);
-  if (twFilter.y && !years.includes(Number(twFilter.y))) twFilter.y = '';
+const twMini = (t, label) => `<a class="tw-mini" href="#tweet-${esc(t.id)}"><span class="lab">${label}</span><p dir="auto">${esc(t.text)}</p><small>${hdate(t.h)}</small></a>`;
+function twHead(active, title, sub) {
+  const tab = (r, n, on) => `<a href="#${r}"${on ? ' aria-current="page"' : ''}>${n}</a>`;
   return `<div class="page-head tw-head"><div class="wrap">
-    <div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span>${tp ? `<a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${esc(tp.t)}</span>` : '<span>التغريدات</span>'}</div>
-    <h1 class="kufi">${tp ? esc(tp.t) : 'تغريدات الشيخ'}</h1>
-    <p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X، بعد مراجعته لها</p>
-    <nav class="tw-topicbar" aria-label="الموضوعات"><a href="#tweets"${tp ? '' : ' aria-current="page"'}>الكل <span class="num">${N(TW.tweets.length)}</span></a>${TW.topics.map(x => `<a href="#tw-${esc(x.key)}"${x.key === topicKey ? ' aria-current="page"' : ''}>${esc(x.t)} <span class="num">${N(TW.byTopic[x.key].length)}</span></a>`).join('')}</nav>
+    <div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span>${active === 'home' ? '<span>التغريدات</span>' : `<a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${esc(title)}</span>`}</div>
+    <h1 class="kufi">${esc(title)}</h1>
+    <p class="byline sheikh">${sub || `من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X · <span class="num">${N(TW.tweets.length)}</span> تغريدة`}</p>
+    <nav class="tw-tabs" aria-label="عرض التغريدات">${tab('tweets', 'فائدة اليوم', active === 'home')}${tab('tw-' + (TW.topics[0]?.key || ''), 'حسب الموضوع', active === 'topic')}${tab('tw-time', 'على مرّ السنين', active === 'time')}</nav>
+    <div class="tw-search"><input class="filter" id="twSQ" type="search" placeholder="ابحث في كل التغريدات، مثل: صيام عاشوراء" aria-label="ابحث في كل التغريدات" value="${esc(twS.q)}" autocomplete="off">
+      <select class="filter tw-sel" id="twST" aria-label="الموضوع"><option value="">كل الموضوعات</option>${TW.topics.map(x => `<option value="${esc(x.key)}"${x.key === twS.t ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>
+      <label class="tw-only"><input type="checkbox" id="twSF"${twS.f ? ' checked' : ''}> المختارة فقط</label></div>
+  </div></div>`;
+}
+const twLoadingView = () => `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="skeleton">جارٍ تحميل التغريدات…</div></div>`;
+const twEmpty = () => `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="empty-note">لم تُنشر تغريدات بعد.</div></div>`;
+// search results replace the page body while there's a query, and the view comes back when it's cleared
+function twSearchBody() {
+  const terms = twS.q.trim().split(/\s+/).map(twStem).filter(w => w.length > 1);
+  const v = TW.tweets.filter(t => (!twS.t || t.topics.includes(twS.t)) && (!twS.f || t.f) && terms.every(w => t.nt.includes(w)))
+    .sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
+  return `<p class="tw-count num" role="status">${v.length ? `${N(v.length)} تغريدة` : ''}</p>` + (v.length ? `<div class="tweets">${paged(v, t => tweetCard(t, terms), 30)}</div>` : '<div class="empty-note">لا توجد تغريدات تطابق البحث. جرّب كلمة أقصر.</div>');
+}
+const twSearching = () => !!(twS.q.trim() || twS.t || twS.f);
+function twBody(inner, kind) { return `<div class="wrap tw-body" id="twBody" data-kind="${kind}">${twSearching() ? twSearchBody() : inner}</div>`; }
+
+function viewTweetsHome() {
+  if (!TW) { loadTweets(); return twLoadingView(); }
+  if (!TW.tweets.length) return twEmpty();
+  const pool = TW.benefit.length ? TW.benefit : TW.tweets, day = dayNo(), daily = pool[day % pool.length];
+  const [, hm, hd] = todayH(), next = hm % 12 + 1;
+  const otd = TW.benefit.filter(t => t.hm === hm && Math.abs(t.hd - hd) <= 2 && t !== daily).slice(0, 3);
+  const season = TW.tweets.filter(t => t.f && t.topics.includes('seasons') && (t.hm === hm || t.hm === next)).sort((a, b) => b.date.localeCompare(a.date));
+  const ss = season.length ? [season[day % season.length]] : [];
+  const shelves = TW.topics.filter(x => x.key !== 'lessons').map(x => {
+    const f = (TW.byTopic[x.key] || []).filter(t => t.f), k = f.length ? day % f.length : 0;
+    return [x, f.length > 2 ? [f[k], f[(k + 1) % f.length]] : f];
+  }).filter(([, l]) => l.length);
+  const inner = `<section class="tw-hero">
+      <article class="tw-daily"><div class="eyebrow">فائدة اليوم</div><blockquote dir="auto">${esc(daily.text)}</blockquote>
+        <div class="tw-foot"><a class="tw-date" href="#tweet-${esc(daily.id)}"><span>${hdate(daily.h)}</span><span class="g">${esc(daily.g)}</span></a>${twTopics(daily)}${twActs(daily)}</div></article>
+      <div class="tw-side">${otd.map(t => twMini(t, `في مثل هذا اليوم ${Y(t.hy)}هـ`)).join('')}${ss.map(t => twMini(t, 'من مواسم هذه الأيام')).join('')}
+        ${!otd.length && !ss.length ? twMini(pool[(day + 7) % pool.length], 'فائدة أخرى') : ''}</div>
+    </section>
+    <section class="block"><div class="block-head"><h2>من كل موضوع</h2><p>تتجدد كل يوم</p></div>
+      <div class="tw-shelves">${shelves.map(([x, l]) => `<div class="tw-shelf"><div class="tw-shelf-h"><h3>${esc(x.t)}</h3><a href="#tw-${esc(x.key)}">الكل <span class="num">${N(x.n)}</span></a></div>${l.map(t => tweetCard(t)).join('')}</div>`).join('')}</div></section>`;
+  return twHead('home', 'تغريدات الشيخ') + twBody(inner, 'home');
+}
+function twListFor(key) {
+  const base = TW.byTopic[key] || [], nq = norm(twF.q);
+  let v = base.filter(t => (!twF.y || t.hy === Number(twF.y)) && (!twF.m || t.hm === Number(twF.m)) && (!nq || t.nt.includes(nq)));
+  if (twF.sort === 'old') v = v.slice().reverse(); else if (twF.sort === 'feat') v = v.slice().sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
+  return v;
+}
+function twTopicList(key) { const v = twListFor(key); return `<p class="tw-count num" role="status">${N(v.length)} تغريدة</p>` + (v.length ? `<div class="tweets">${paged(v, t => tweetCard(t), 30)}</div>` : '<div class="empty-note">لا توجد تغريدات تطابق هذا الاختيار.</div>'); }
+function viewTweetsTopic(key) {
+  if (!TW) { loadTweets(); return twLoadingView(); }
+  const tp = twTopic(key); if (!tp) return notFound();
+  if (twF.topic !== key) Object.assign(twF, { y: '', m: '', q: '', topic: key });
+  const base = TW.byTopic[key], years = [...new Set(base.map(t => t.hy))].sort((a, b) => b - a), feat = base.filter(t => t.f).slice(0, 10);
+  const inner = `<nav class="tw-topicbar" aria-label="الموضوعات">${TW.topics.map(x => `<a href="#tw-${esc(x.key)}"${x.key === key ? ' aria-current="page"' : ''}>${esc(x.t)} <span class="num">${N(x.n)}</span></a>`).join('')}</nav>
+    ${feat.length ? `<h2 class="tw-sub">المختارة في ${esc(tp.t)}</h2><div class="tw-strip">${feat.map(t => tweetCard(t)).join('')}</div>` : ''}
+    <h2 class="tw-sub">كل التغريدات</h2>
     <div class="toolbar tw-tools">
-      <input class="filter" id="twQ" type="search" placeholder="ابحث في التغريدات" aria-label="ابحث في التغريدات" value="${esc(twFilter.q)}" autocomplete="off">
-      <select class="filter tw-sel" id="twY" aria-label="السنة الهجرية"><option value="">كل السنوات</option>${years.map(y => `<option value="${y}"${String(y) === twFilter.y ? ' selected' : ''}>${Y(y)}هـ</option>`).join('')}</select>
-      <select class="filter tw-sel" id="twM" aria-label="الشهر الهجري"><option value="">كل الشهور</option>${HMONTHS.map((m, i) => `<option value="${i + 1}"${String(i + 1) === twFilter.m ? ' selected' : ''}>${m}</option>`).join('')}</select>
-      <select class="filter tw-sel" id="twS" aria-label="الترتيب"><option value="new"${twFilter.sort === 'new' ? ' selected' : ''}>الأحدث أولاً</option><option value="old"${twFilter.sort === 'old' ? ' selected' : ''}>الأقدم أولاً</option></select>
-    </div></div></div>
-    <div class="wrap tw-body" id="twBody" data-topic="${esc(topicKey || '')}">${twResults(topicKey)}</div>`;
+      <input class="filter" id="twQ" type="search" placeholder="ابحث في ${esc(tp.t)}" aria-label="ابحث في هذا الموضوع" value="${esc(twF.q)}" autocomplete="off">
+      <select class="filter tw-sel" id="twY" aria-label="السنة الهجرية"><option value="">كل السنوات</option>${years.map(y => `<option value="${y}"${String(y) === twF.y ? ' selected' : ''}>${Y(y)}هـ</option>`).join('')}</select>
+      <select class="filter tw-sel" id="twM" aria-label="الشهر الهجري"><option value="">كل الشهور</option>${HMONTHS.map((m, i) => `<option value="${i + 1}"${String(i + 1) === twF.m ? ' selected' : ''}>${m}</option>`).join('')}</select>
+      <select class="filter tw-sel" id="twO" aria-label="الترتيب"><option value="new"${twF.sort === 'new' ? ' selected' : ''}>الأحدث أولاً</option><option value="feat"${twF.sort === 'feat' ? ' selected' : ''}>المختارة أولاً</option><option value="old"${twF.sort === 'old' ? ' selected' : ''}>الأقدم أولاً</option></select>
+    </div><div id="twList" data-topic="${esc(key)}">${twTopicList(key)}</div>`;
+  return twHead('topic', tp.t) + twBody(inner, 'topic');
+}
+function viewTweetsTime() {
+  if (!TW) { loadTweets(); return twLoadingView(); }
+  if (!TW.tweets.length) return twEmpty();
+  const years = [...new Set(TW.tweets.map(t => t.hy))].sort((a, b) => b - a);
+  if (!years.includes(twYear)) twYear = years[0];
+  const ofY = TW.tweets.filter(t => t.hy === twYear), byM = {};
+  for (const t of ofY) (byM[t.hm] ||= []).push(t);
+  const months = Object.keys(byM).map(Number).sort((a, b) => b - a);
+  const inner = `<nav class="tw-years" aria-label="السنوات الهجرية">${years.map(y => `<button type="button" data-twyear="${y}" aria-pressed="${y === twYear}">${Y(y)}هـ</button>`).join('')}</nav>
+    <div class="tw-time"><div class="tw-yr"><b>${Y(twYear)}هـ</b><span class="num">${N(ofY.length)} تغريدة</span></div><div class="tw-months">
+    ${months.map(m => { const l = byM[m].slice().sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date)); return `<section class="tw-month"><h3>${HMONTHS[m - 1]} <span class="num">${N(l.length)}</span></h3><div class="tweets">${paged(l, t => tweetCard(t), 4)}</div></section>`; }).join('')}
+    </div></div>`;
+  return twHead('time', 'على مرّ السنين', `تغريدات الشيخ مرتبة بالسنة والشهر الهجري، المختارة أولاً في كل شهر`) + twBody(inner, 'time');
 }
 function viewTweet(id) {
-  if (!TW) { loadTweets(); return `<div class="wrap"><div class="skeleton">جارٍ تحميل التغريدة…</div></div>`; }
+  if (!TW) { loadTweets(); return twLoadingView(); }
   const t = TW.ids.get(id); if (!t) return notFound();
+  const more = t.topics[0] ? (TW.byTopic[t.topics[0]] || []).filter(x => x.f && x !== t).slice(0, 4) : [];
   return `<div class="page-head tw-head"><div class="wrap"><div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span><a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${hdate(t.h)}</span></div>
     <h1 class="kufi">تغريدة للشيخ</h1></div></div><div class="wrap tw-body"><div class="tweets one">${tweetCard(t)}</div>
-    <p style="margin-top:18px"><a class="btn" href="#tweets">كل التغريدات</a></p></div>`;
+    ${more.length ? `<h2 class="tw-sub">من ${esc(twTopic(t.topics[0]).t)} أيضاً</h2><div class="tweets">${more.map(x => tweetCard(x)).join('')}</div>` : ''}
+    <p style="margin-top:18px"><a class="btn" href="#tweets">فائدة اليوم وكل التغريدات</a></p></div>`;
 }
-function refreshTweets() { const b = $('#twBody'); if (!b) return; pagers = {}; b.innerHTML = twResults(b.dataset.topic || ''); fixLinks(b); }
+function twRefresh() {
+  const b = $('#twBody'); if (!b) return;
+  pagers = {};
+  if (twSearching()) b.innerHTML = twSearchBody();
+  else { route(); return; }
+  fixLinks(b);
+}
 document.addEventListener('input', e => {
-  const id = e.target.id; if (!/^tw[QYMS]$/.test(id)) return;
-  if (id === 'twQ') { twFilter.q = e.target.value; clearTimeout(window.__twt); window.__twt = setTimeout(refreshTweets, 200); return; }
-  twFilter[{ twY: 'y', twM: 'm', twS: 'sort' }[id]] = e.target.value; refreshTweets();
+  const id = e.target.id;
+  if (id === 'twSQ') { twS.q = e.target.value; clearTimeout(window.__tws); window.__tws = setTimeout(() => { const had = $('#twBody')?.dataset.searching; twRefresh(); const i = $('#twSQ'); if (i && document.activeElement !== i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 200); return; }
+  if (id === 'twST') { twS.t = e.target.value; twRefresh(); return; }
+  if (id === 'twSF') { twS.f = e.target.checked; twRefresh(); return; }
+  if (/^tw[QYMO]$/.test(id)) {
+    if (id === 'twQ') { twF.q = e.target.value; clearTimeout(window.__twt); window.__twt = setTimeout(() => { const l = $('#twList'); if (l) { pagers = {}; l.innerHTML = twTopicList(l.dataset.topic); fixLinks(l); } }, 200); return; }
+    twF[{ twY: 'y', twM: 'm', twO: 'sort' }[id]] = e.target.value;
+    const l = $('#twList'); if (l) { pagers = {}; l.innerHTML = twTopicList(l.dataset.topic); fixLinks(l); }
+  }
 });
 document.addEventListener('click', e => {
+  const y = e.target.closest('button[data-twyear]'); if (y) { twYear = Number(y.dataset.twyear); route(); return; }
   const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b || !TW) return;
   const t = TW.ids.get(b.dataset.twcopy || b.dataset.twshare); if (!t) return;
   const text = `${t.text}\n\n— فضيلة الشيخ ماهر بن ظافر القحطاني، ${hdate(t.h)}`, url = twLink(t);
@@ -767,8 +848,9 @@ function route() {
   else if (h === 'start') { html = viewStart(); nav = 'start'; }
   else if (h === 'library') { html = viewLibrary(); nav = 'library'; }
   else if (h === 'mine') { html = viewMine(); nav = 'mine'; }
-  else if (h === 'tweets') { html = viewTweets(''); nav = 'tweets'; title = 'التغريدات'; }
-  else if (h.startsWith('tw-')) { html = viewTweets(h.slice(3)); nav = 'tweets'; title = twTopic(h.slice(3))?.t || 'التغريدات'; }
+  else if (h === 'tweets') { html = viewTweetsHome(); nav = 'tweets'; title = 'التغريدات'; }
+  else if (h === 'tw-time') { html = viewTweetsTime(); nav = 'tweets'; title = 'التغريدات على مرّ السنين'; }
+  else if (h.startsWith('tw-')) { html = viewTweetsTopic(h.slice(3)); nav = 'tweets'; title = twTopic(h.slice(3))?.t || 'التغريدات'; }
   else if (h.startsWith('tweet-')) { html = viewTweet(h.slice(6)); nav = 'tweets'; title = 'تغريدة'; }
 
   else if (h === 'search') {

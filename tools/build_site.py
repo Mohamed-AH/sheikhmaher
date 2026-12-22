@@ -55,6 +55,13 @@ def _compact(o):
 CAT_JSON = _compact(cat)
 import hashlib
 CAT_PATH = 'data/c.' + hashlib.sha256(CAT_JSON.encode()).hexdigest()[:10] + '.json'
+# the Sheikh's tweets (tools/tweets_publish.py), under a content-hashed name like the catalog
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves out this folder
+from tweets_publish import build as build_tweets
+TWD = build_tweets()
+TW_JSON = json.dumps(TWD, ensure_ascii=False, separators=(',', ':'))
+TW_PATH = 'data/tw.' + hashlib.sha256(TW_JSON.encode()).hexdigest()[:10] + '.json'
 C = {int(k): v for k, v in cat['cats'].items()}
 S = cat['sections']
 SEC = {s['key']: s for s in S}
@@ -119,6 +126,7 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">',
         '<meta name="referrer" content="strict-origin-when-cross-origin">',
         f'<meta name="catalog" content="{CAT_PATH}">',
+        f'<meta name="tweets" content="{TW_PATH}">',
         f'<link rel="preload" href="{CAT_PATH}" as="fetch" crossorigin="anonymous">',
     ]
     if noindex: head.append('<meta name="robots" content="noindex">')
@@ -194,8 +202,9 @@ for f in ['styles.css', 'app.js', 'favicon.svg', 'favicon.ico', 'og.png', 'icon-
 # the root under its conventional name, for iOS versions and crawlers that ask for /apple-touch-icon.png directly
 shutil.copytree(os.path.join(ROOT, 'icons'), os.path.join(OUT, 'icons'), ignore=shutil.ignore_patterns('*.svg', 'preview.png'))
 shutil.copy(os.path.join(ROOT, 'icons', 'apple-touch-icon.png'), OUT)
-shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json'))
+shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json', 'tweets.json'))
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
+open(os.path.join(OUT, TW_PATH), 'w', encoding='utf-8').write(TW_JSON)
 
 total = sum(s['n'] for s in S)
 home_desc = f'{SHEIKH}: شروح المتون والمحاضرات والخطب المنشورة في موقع معرفة السنن والآثار، مرتبة حسب الكتب والأبواب. {cnt(total, "item")}.'
@@ -287,34 +296,35 @@ for i, c in C.items():
     page(path, c['t'], desc, body, crumbs=[(n, p) for n, p in cr], noindex=c['n'] == 0, extra_ld=ld)
     if c['n']: sitemap.append((path, .6 if c['up'] is None else .5))
 
-# the Sheikh's tweets, once some are approved on the review desk (data/tweets.json; see review/)
-TWP = os.path.join(ROOT, 'data', 'tweets.json')
-TWD = json.load(open(TWP, encoding='utf-8')) if os.path.exists(TWP) else {}
-TWEETS = sorted(TWD.get('tweets', []), key=lambda t: t['date'], reverse=True)
-if TWEETS:
-    TOPICS = [x for x in TWD.get('topics', []) if any(x['key'] in t.get('topics', []) for t in TWEETS)]
+# the Sheikh's tweets (tools/tweets_publish.py): a compact file under a content-hashed name, plus indexable pages
+if TWD['tweets']:
+    TOPICS = TWD['topics']
+    TITLE = {x['key']: x['t'] for x in TOPICS}
     def tweet_html(t):
-        return (f'<article class="tweet"><p class="tw-text" dir="auto">{e(t["text"])}</p><div class="tw-foot"><a class="tw-date" href="tweet/{e(t["id"])}/">'
-                f'<span class="g">{e(t["date"][:10])}</span></a><div class="tw-topics">'
-                + ''.join(f'<a class="tw-topic" href="tweets/{e(x["key"])}/">{e(x["t"])}</a>' for x in TOPICS if x['key'] in t.get('topics', []))
-                + '</div></div></article>')
-    def topic_bar(cur):
-        return ('<nav class="tw-topicbar" aria-label="الموضوعات"><a href="tweets/"' + ('' if cur else ' aria-current="page"') + f'>الكل <span class="num">{N(len(TWEETS))}</span></a>'
-                + ''.join(f'<a href="tweets/{e(x["key"])}/"' + (' aria-current="page"' if x['key'] == cur else '') + f'>{e(x["t"])} <span class="num">{N(sum(x["key"] in t.get("topics", []) for t in TWEETS))}</span></a>' for x in TOPICS)
-                + '</nav>')
-    byline = '<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X، بعد مراجعته لها</p>'
+        tid, date, text, tps = t[0], t[1], t[2], t[3]
+        return (f'<article class="tweet"><p class="tw-text" dir="auto">{e(text)}</p><div class="tw-foot"><a class="tw-date" href="tweet/{e(tid)}/">'
+                f'<span class="g">{e(date[:10])}</span></a><div class="tw-topics">'
+                + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div></div></article>')
+    tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
+                       for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
+    byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'
+    feat = [t for t in TWD['tweets'] if t[4]]
     cr = [('الرئيسية', ''), ('التغريدات', 'tweets/')]
-    page('tweets/', 'تغريدات الشيخ', f'تغريدات {SHEIKH} على منصة X، مرتبة حسب الموضوع والتاريخ.',
-         f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(cr)}<h1 class="kufi">تغريدات الشيخ</h1>{byline}{topic_bar("")}</div></div>'
-         f'<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in TWEETS[:60]) + '</div></div>', crumbs=cr)
+    page('tweets/', 'تغريدات الشيخ', f'فائدة كل يوم من تغريدات {SHEIKH} على منصة X، مع {N(len(TWD["tweets"]))} تغريدة مرتبة حسب الموضوع والسنة، وبحث فيها.',
+         f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(cr)}<h1 class="kufi">تغريدات الشيخ</h1>{byline}{tabs("home")}</div></div>'
+         '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in feat[:40]) + '</div></div>', crumbs=cr)
     sitemap.append(('tweets/', .7))
+    crt = cr + [('على مرّ السنين', 'tweets/time/')]
+    page('tweets/time/', 'التغريدات على مرّ السنين', f'تغريدات {SHEIKH} مرتبة بالسنة والشهر الهجري.',
+         f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crt)}<h1 class="kufi">على مرّ السنين</h1>{byline}{tabs("time")}</div></div>', crumbs=crt)
     for x in TOPICS:
-        ts = [t for t in TWEETS if x['key'] in t.get('topics', [])]
+        ts = [t for t in TWD['tweets'] if x['key'] in t[3]]
+        ts.sort(key=lambda t: -t[4])
         path = f'tweets/{x["key"]}/'
         crx = cr + [(x['t'], path)]
         page(path, f'{x["t"]} | تغريدات الشيخ', f'تغريدات {SHEIKH} في {x["t"]}: {N(len(ts))} تغريدة.',
-             f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crx)}<h1 class="kufi">{e(x["t"])}</h1>{byline}{topic_bar(x["key"])}</div></div>'
-             f'<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx)
+             f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crx)}<h1 class="kufi">{e(x["t"])}</h1>{byline}{tabs("topic")}</div></div>'
+             '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx)
         sitemap.append((path, .6))
 
 # 404: same shell; the app routes it client-side, and unknown paths show its "not found" view
@@ -336,8 +346,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
 {'  X-Robots-Tag: noindex' + chr(10) if os.environ.get('CF_PAGES_URL') and os.environ.get('CF_PAGES_BRANCH') != 'main' else ''}  X-Frame-Options: DENY
 /data/catalog.json
   Cache-Control: public, max-age=0, must-revalidate
-/data/tweets.json
-  Cache-Control: public, max-age=0, must-revalidate
+/data/tw.*
+  Cache-Control: public, max-age=31536000, immutable
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable
 /manifest.webmanifest

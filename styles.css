@@ -444,24 +444,74 @@ body.has-player .toast { bottom: 126px; }
 /* icons inside buttons: a block, so no baseline gap pushes them off centre (older iPhone Safari) */
 .icon-btn svg, .play svg, .lesson .acts svg, .player .big svg, .resume-card button svg { display: block; flex: none; }
 
-/* tweets: the Sheikh's posts from X, reviewed by him (data/tweets.json) */
-.tw-head { background:
-  radial-gradient(900px 320px at 90% -20%, var(--accent-soft), transparent 60%), var(--surface); }
-.tw-topicbar { display: flex; gap: 8px; overflow-x: auto; padding: 14px 2px 4px; margin-top: 10px; scrollbar-width: thin; }
-.tw-topicbar a { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: .92rem; min-height: 40px; }
+/* tweets: the Sheikh's posts from X (data/tweets.json, built by tools/tweets_publish.py) */
+.tw-head { background: radial-gradient(900px 320px at 90% -20%, var(--accent-soft), transparent 60%), var(--surface); }
+.tw-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tw-tabs a { flex: none; padding: 10px 16px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: .95rem; }
+.tw-tabs a:hover { color: var(--brand); }
+.tw-tabs a[aria-current="page"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 500; }
+.tw-search { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.tw-search .filter, .tw-tools .filter { min-height: 44px; font-size: 1rem; }
+.tw-search #twSQ { flex: 1 1 320px; max-width: none; }
+.tw-sel { flex: 0 1 auto; min-width: 140px; }
+.tw-only { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .92rem; min-height: 44px; }
+.tw-only input { width: 18px; height: 18px; accent-color: var(--brand); }
+.tw-body { padding-block: 24px 48px; }
+.tw-count { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+.tw-sub { font-family: var(--f-display); font-weight: 500; font-size: 1.35rem; margin: 22px 0 12px; }
+mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
+/* «فائدة اليوم» */
+.tw-hero { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+@media (max-width: 860px) { .tw-hero { grid-template-columns: 1fr; } }
+.tw-daily { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--r) + 4px); padding: 28px 28px 16px; box-shadow: var(--shadow); }
+.tw-daily::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(520px 220px at 100% 0, var(--accent-soft), transparent 70%); }
+.tw-daily::after { content: ""; position: absolute; inset-inline-end: -40px; bottom: -40px; width: 200px; height: 200px; opacity: .08; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 6l7.5 18.5L58 32l-18.5 7.5L32 58l-7.5-18.5L6 32l18.5-7.5z' fill='none' stroke='%230e5a55' stroke-width='1.2'/%3E%3C/svg%3E") center/contain no-repeat; }
+.tw-daily > * { position: relative; }
+.tw-daily .eyebrow { font-family: var(--f-display); color: var(--accent); font-size: 1rem; }
+.tw-daily blockquote { margin: 12px 0 18px; font-family: var(--f-book); font-size: clamp(1.3rem, 2.6vw, 1.75rem); line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-side { display: flex; flex-direction: column; gap: 12px; }
+.tw-mini { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.tw-mini:hover { border-color: var(--brand); }
+.tw-mini .lab { font-family: var(--f-display); color: var(--brand); font-size: .98rem; }
+.tw-mini p { margin: 6px 0; font-family: var(--f-book); font-size: 1.08rem; line-height: 1.85; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tw-mini small { color: var(--muted); font-size: .82rem; }
+.tw-shelves { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+.tw-shelf-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.tw-shelf-h h3 { font-family: var(--f-display); font-weight: 500; font-size: 1.15rem; }
+.tw-shelf-h a { color: var(--brand); font-size: .88rem; }
+.tw-shelf .tweet { margin-bottom: 12px; }
+/* topic pages */
+.tw-topicbar { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.tw-topicbar a { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: .92rem; min-height: 40px; }
 .tw-topicbar a span { font-size: .78rem; color: var(--muted); }
 .tw-topicbar a:hover { border-color: var(--brand); color: var(--brand); }
 .tw-topicbar a[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: var(--surface); }
 .tw-topicbar a[aria-current="page"] span { color: inherit; opacity: .8; }
-.tw-tools .filter { min-height: 44px; font-size: 1rem; }
-.tw-tools .tw-sel { flex: 0 1 auto; min-width: 130px; }
-.tw-body { padding-block: 20px 40px; }
-.tw-count { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+.tw-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 360px); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+.tw-strip .tweet { scroll-snap-align: start; margin: 0; background: var(--accent-soft); border-color: transparent; box-shadow: none; }
+.tw-tools { margin: 0 0 16px; }
+/* years */
+.tw-years { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 18px; }
+.tw-years button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: .92rem; }
+.tw-years button[aria-pressed="true"] { background: var(--brand); color: var(--surface); border-color: var(--brand); }
+.tw-time { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 0 20px; }
+@media (max-width: 640px) { .tw-time { grid-template-columns: 1fr; } .tw-yr { position: static !important; margin-bottom: 10px; } }
+.tw-yr { position: sticky; top: 80px; align-self: start; display: flex; flex-direction: column; }
+.tw-yr b { font-family: var(--f-display); font-weight: 600; font-size: 1.8rem; color: var(--brand); }
+.tw-yr span { color: var(--muted); font-size: .88rem; }
+.tw-months { border-inline-start: 2px solid var(--line); padding-inline-start: 20px; }
+.tw-month h3 { font-family: var(--f-display); font-weight: 500; font-size: 1.2rem; color: var(--accent); margin: 6px 0 12px; position: relative; }
+.tw-month h3::before { content: ""; position: absolute; inset-inline-start: -27px; top: .55em; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+.tw-month h3 span { font-family: var(--f-body); font-size: .8rem; color: var(--muted); }
+.tw-month .tweets { columns: 2 340px; }
+/* tweet card */
 .tweets { columns: 2 380px; column-gap: 18px; }
 .tweets.one { columns: 1; max-width: 720px; }
 .tweet { break-inside: avoid; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px 14px; box-shadow: var(--shadow); position: relative; }
 .tweet::before { content: "”"; position: absolute; inset-inline-start: 14px; top: -6px; font-family: var(--f-book); font-size: 3.4rem; line-height: 1; color: var(--accent); opacity: .35; }
-.tw-text { font-family: var(--f-book); font-size: 1.28rem; line-height: 2; margin: 6px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tweet.feat { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tw-text { font-family: var(--f-book); font-size: 1.22rem; line-height: 1.95; margin: 6px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tw-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .tw-date { display: flex; flex-direction: column; font-size: .85rem; color: var(--brand); line-height: 1.4; }
 .tw-date .g { color: var(--muted); font-size: .78rem; }
@@ -470,5 +520,4 @@ body.has-player .toast { bottom: 126px; }
 .tw-topic { padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .8rem; }
 .tw-topic:hover { color: var(--brand); }
 .tw-acts { display: flex; gap: 6px; margin-inline-start: auto; }
-.tw-acts .icon-btn { width: 40px; height: 40px; }
-@media (max-width: 600px) { .tw-text { font-size: 1.15rem; } .tweet { padding: 18px 16px 12px; } .tw-tools .tw-sel { flex: 1 1 40%; } }
+@media (max-width: 600px) { .tw-text { font-size: 1.12rem; } .tweet { padding: 18px 16px 12px; } .tw-sel { flex: 1 1 40%; } .tw-daily { padding: 22px 18px 14px; } }

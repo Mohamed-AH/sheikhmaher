@@ -65,16 +65,19 @@ const sameOrigin = (req, url) => (req.headers.get('Origin') || url.origin) === u
 async function api(req, env, url) {
   const p = url.pathname;
   if (p === '/api/years' && req.method === 'GET') {
-    const idx = await repoJson(env, 'tweets/collected/index.json');
+    const [idx, sc] = await Promise.all([repoJson(env, 'tweets/collected/index.json'), repoJson(env, 'tweets/scores.json')]);
+    const shown = {}; for (const v of Object.values(sc)) if (v[0] === 'featured' || v[0] === 'archive') shown[v[3]] = (shown[v[3]] || 0) + 1;
     const { results } = await env.DB.prepare("SELECT year, status, COUNT(*) AS n FROM reviews WHERE status != 'pending' GROUP BY year, status").all();
-    return json({ years: idx.years.map(y => ({ ...y, approved: count(results, y.year, 'approved'), skipped: count(results, y.year, 'skipped') })) });
+    return json({ years: idx.years.filter(y => shown[y.year]).map(y => ({ year: y.year, count: shown[y.year], approved: count(results, y.year, 'approved'), skipped: count(results, y.year, 'skipped') })) });
   }
   if (p === '/api/topics' && req.method === 'GET') return json((await repoJson(env, 'tweets/topics.json')).topics);
   if (p === '/api/tweets' && req.method === 'GET') {
     const year = yearOf(url);
     if (!year) return json({ error: 'year' }, 400);
-    const [tweets, tp] = await Promise.all([repoJson(env, `tweets/collected/${year}.json`), repoJson(env, 'tweets/topics.json')]);
-    return json(tweets.map(t => tp.tags[t.id] ? { ...t, sug: tp.tags[t.id] } : t));
+    const [tweets, tp, sc] = await Promise.all([repoJson(env, `tweets/collected/${year}.json`), repoJson(env, 'tweets/topics.json'), repoJson(env, 'tweets/scores.json')]);
+    // only what the site would show: his own tweets scored "featured" or "archive" (short replies and announcements are left out)
+    return json(tweets.filter(t => sc[t.id] && (sc[t.id][0] === 'featured' || sc[t.id][0] === 'archive'))
+      .map(t => ({ ...t, ...(tp.tags[t.id] ? { sug: tp.tags[t.id] } : {}), feat: sc[t.id][0] === 'featured', sens: !!sc[t.id][2] })));
   }
   if (p === '/api/reviews' && req.method === 'GET') {
     const year = yearOf(url);
@@ -130,21 +133,25 @@ async function approved(env) {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// "Send to site": writes data/tweets.json on main, which redeploys the site. Needs GH_TOKEN.
+// "Send to site": one commit to main with what the Sheikh hid, reworded or re-topiced. The site's build (tools/build_site.py
+// via tools/tweets_publish.py) then shows every featured and archive tweet except the hidden ones. Needs GH_TOKEN.
 async function publish(env) {
   if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
-  const [items, tp] = await Promise.all([approved(env), repoJson(env, 'tweets/topics.json')]);
-  const path = 'data/tweets.json';
-  const api = `https://api.github.com/repos/${env.REPO}/contents/${path}`;
-  const h = { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28' };
-  const cur = await fetch(api + '?ref=main', { headers: h });
-  const sha = cur.ok ? (await cur.json()).sha : undefined;
-  const body = JSON.stringify({ updated: new Date().toISOString(), count: items.length, topics: tp.topics, tweets: items }, null, 1) + '\n';
-  const bytes = enc.encode(body);
-  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const r = await fetch(api, { method: 'PUT', headers: h, body: JSON.stringify({ message: `Publish ${items.length} approved tweets`, content: btoa(bin), branch: 'main', ...(sha ? { sha } : {}) }) });
-  if (!r.ok) return json({ error: `GitHub answered ${r.status}` }, 502);
-  return json({ ok: true, count: items.length });
+  const { results } = await env.DB.prepare('SELECT id, status, text, topics FROM reviews').all();
+  const hidden = results.filter(r => r.status === 'skipped').map(r => r.id).sort();
+  const edits = {}, tedits = {};
+  for (const r of results) if (r.status !== 'skipped') { if (r.text) edits[r.id] = r.text; if (r.topics) tedits[r.id] = JSON.parse(r.topics); }
+  const files = { 'tweets/hidden.json': JSON.stringify(hidden, null, 1) + '\n', 'tweets/edits.json': JSON.stringify(edits, null, 1) + '\n', 'tweets/topic_edits.json': JSON.stringify(tedits, null, 1) + '\n' };
+  const gh = (path, init = {}) => fetch(`https://api.github.com/repos/${env.REPO}/${path}`, { ...init, headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) } })
+    .then(async r => { if (!r.ok) throw new Error(`GitHub answered ${r.status} on ${path}`); return r.json(); });
+  try {
+    const ref = await gh('git/ref/heads/main'), head = await gh(`git/commits/${ref.object.sha}`);
+    const tree = await gh('git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) }) });
+    if (tree.sha === head.tree.sha) return json({ ok: true, hidden: hidden.length, unchanged: true });
+    const commit = await gh('git/commits', { method: 'POST', body: JSON.stringify({ message: `Tweets: ${hidden.length} hidden, ${Object.keys(edits).length} reworded (from the review desk)`, tree: tree.sha, parents: [head.sha] }) });
+    await gh('git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: commit.sha }) });
+    return json({ ok: true, hidden: hidden.length, edited: Object.keys(edits).length });
+  } catch (e) { console.error(e); return json({ error: String(e.message || e) }, 502); }
 }
 
 // ---- responses -----------------------------------------------------------------------------
