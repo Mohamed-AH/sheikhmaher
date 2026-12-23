@@ -112,7 +112,22 @@ async function api(req, env, url) {
   if (p === '/api/approved' && req.method === 'GET') return json(await approved(env));
   if (p === '/api/stats' && req.method === 'GET') return stats(env, url);
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
+  if (p === '/api/fetch' && (req.method === 'POST' || req.method === 'GET')) return fetchTweets(env, req.method === 'POST');
   return json({ error: 'not found' }, 404);
+}
+// «جلب الجديد»: start the "Fetch new tweets" workflow (tools/tweets_fetch.py), or say how its latest run went.
+// Needs GH_TOKEN with Actions: Read and write (as well as Contents for «تحديث الموقع»).
+async function fetchTweets(env, start) {
+  if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
+  const url = `https://api.github.com/repos/${env.REPO}/actions/workflows/tweets.yml/` + (start ? 'dispatches' : 'runs?per_page=1');
+  const r = await fetch(url, { method: start ? 'POST' : 'GET', headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json',
+    'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28', ...(start ? { 'Content-Type': 'application/json' } : {}) },
+    ...(start ? { body: JSON.stringify({ ref: 'main' }) } : {}) });
+  if (r.status === 403 || r.status === 404) return json({ error: 'token cannot run workflows' }, 403);
+  if (!r.ok) return json({ error: `GitHub answered ${r.status}` }, 502);
+  if (start) return json({ ok: true });
+  const run = ((await r.json()).workflow_runs || [])[0];
+  return json(run ? { status: run.status, conclusion: run.conclusion, at: run.updated_at } : {});
 }
 const count = (rows, y, s) => rows.find(r => r.year === y && r.status === s)?.n || 0;
 const yearOf = url => { const y = Number(url.searchParams.get('year')); return y >= 2006 && y <= 2100 ? y : 0; };
@@ -165,7 +180,7 @@ async function publish(env) {
 }
 
 // ---- counts from the site ------------------------------------------------------------------
-// The tweets pages send one small batch per visit (navigator.sendBeacon when the page is hidden): which views were seen, which
+// Every page of the site sends one small batch per visit (navigator.sendBeacon when the page is hidden): which views were seen, which
 // tweets opened, copied or shared and how, what was searched, where the visit came from, and whether the browser had visited
 // before. No cookies, no IP addresses and no identifiers are kept: only a count per day and key. One D1 row write per key.
 const KINDS = {
@@ -175,6 +190,11 @@ const KINDS = {
   from: /^(wa|x|tg|link|img|more|google|bing|social|other|direct)$/,
   visit: /^(new|back)$/,
   search: /^.{2,60}$/su, search0: /^.{2,60}$/su,
+  // the rest of the site: pages, lessons started, finished and downloaded, videos per book, the 24-hour channel, the library search
+  page: /^(home|start|library|search|mine|s-[a-z][a-z0-9-]{1,30}|t-[a-z][a-z0-9-]{1,30}|c-\d{1,6})$/,
+  play: /^\d{1,8}$/, done: /^\d{1,8}$/, dl: /^\d{1,8}$/,
+  vplay: /^(c-\d{1,6}|s-[a-z][a-z0-9-]{1,30})$/, live: /^open$/,
+  ssearch: /^.{2,60}$/su, ssearch0: /^.{2,60}$/su,
 };
 async function collect(req, env) {
   const ok = new Response(null, { status: 204 });
@@ -206,7 +226,7 @@ async function stats(env, url) {
   const since = new Date(Date.now() + 3 * 3600e3 - (days - 1) * DAY * 1000).toISOString().slice(0, 10);
   const [{ results: rows }, { results: daily }] = await Promise.all([
     env.DB.prepare('SELECT kind, key, SUM(n) AS n FROM stats WHERE day >= ? GROUP BY kind, key ORDER BY n DESC').bind(since).all(),
-    env.DB.prepare("SELECT day, kind, SUM(n) AS n FROM stats WHERE day >= ? AND kind IN ('visit', 'view', 'shared') GROUP BY day, kind ORDER BY day").bind(since).all(),
+    env.DB.prepare("SELECT day, kind, SUM(n) AS n FROM stats WHERE day >= ? AND kind IN ('visit', 'view', 'page', 'play', 'shared') GROUP BY day, kind ORDER BY day").bind(since).all(),
   ]);
   const by = {}; for (const r of rows) (by[r.kind] ||= []).push([r.key, r.n]);
   const top = k => (by[k] || []).slice(0, 15);
@@ -218,12 +238,14 @@ async function stats(env, url) {
   }
   return json({ days, since, daily, total: Object.fromEntries(Object.entries(by).map(([k, l]) => [k, l.reduce((a, [, n]) => a + n, 0)])),
     open: top('open'), shared: top('shared'), copy: top('copy'), share: by.share || [], from: by.from || [], visit: by.visit || [],
-    view: by.view || [], search: top('search'), search0: top('search0'), text });
+    view: by.view || [], search: top('search'), search0: top('search0'), text,
+    page: (by.page || []).slice(0, 500), play: (by.play || []).slice(0, 3000), done: (by.done || []).slice(0, 3000), dl: top('dl'),
+    vplay: (by.vplay || []).slice(0, 200), ssearch: top('ssearch'), ssearch0: top('ssearch0') });
 }
 
 // ---- responses -----------------------------------------------------------------------------
 function secure(res) {
-  res.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.headers.set('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.headers.set('X-Content-Type-Options', 'nosniff');
   res.headers.set('Referrer-Policy', 'same-origin');   // no-referrer made browsers send Origin: null on the page's own POSTs
   res.headers.set('Cache-Control', 'no-store');

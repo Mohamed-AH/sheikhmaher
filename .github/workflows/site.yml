@@ -46,8 +46,13 @@ jobs:
           git rebase -q origin/main
           git push
 
+  tweets:
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/tweets.yml
+    secrets: inherit
+
   deploy:
-    needs: [refresh]
+    needs: [refresh, tweets]   # a failed tweet fetch (X down, no credit) never stops the site build
     if: always() && (needs.refresh.result == 'success' || needs.refresh.result == 'skipped')
     runs-on: ubuntu-latest
     environment:

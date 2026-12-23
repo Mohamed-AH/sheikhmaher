@@ -1,6 +1,8 @@
 """Score the Sheikh's own tweets and sort them into groups, so he doesn't have to read all of them.
 
-Usage:  python3 -I tools/tweets_score.py      (after tools/tweets_merge.py and tools/tweets_topics.py)
+Usage:  python3 -I tools/tweets_score.py [--keep]     (after tools/tweets_merge.py and tools/tweets_topics.py)
+  --keep    score only tweets that have no score yet (new ones from tools/tweets_fetch.py) and leave the rest as they are;
+            a new tweet is featured when it scores at least as high as the lowest featured one.
 Writes tweets/scores.json: {"<id>": [group, score, sensitive, year]} for every tweet that isn't a retweet.
   group     "featured"  the best ~15%, shown first on the site
             "archive"   published and searchable
@@ -9,7 +11,7 @@ Writes tweets/scores.json: {"<id>": [group, score, sensitive, year]} for every t
   score     length, original vs reply, quotes of Quran / hadith / scholars, has a topic, engagement within its year
   sensitive names a group, a person or politics; the review desk lets the Sheikh find these first
 """
-import bisect, glob, json, os, re
+import bisect, glob, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEATURED_SHARE = .15
@@ -23,7 +25,9 @@ ANNOUNCE = re.compile(r'الليله|اليوم|غدا|بعد صلاه|بمشي�
 CITES = re.compile(r'قال تعالي|قوله تعالي|قال رسول الله|قال النبي|رواه|اخرجه|متفق عليه|قال ابن|قال شيخ الاسلام|قال الامام|قال الشافعي|قال احمد|قال مالك|ابن القيم|ابن تيميه|ابن باز|ابن عثيمين|الالباني')
 SENSITIVE = re.compile(r'الهالك|صحيفه|الافك|الالحاد|الملحد|عميل|المجوس|الصهاينه|رساله ل|الاخوان|اخواني|الخوارج|حزبي|سروري|قطبي|الحدادي|ولي الامر|ولاه الامر|الملك|ولي العهد|الحوثي|ايران|قطر|تركيا|حماس|داعش|الرافضه|الرافضي|العوده|القرضاوي|يحذر|احذروا|المبتدع|فلان|الشيخ [^\s]+ [^\s]+')
 
-def main():
+def main(keep=False):
+    old_path = os.path.join(ROOT, 'tweets', 'scores.json')
+    old = json.load(open(old_path, encoding='utf-8')) if keep and os.path.exists(old_path) else {}
     tags = json.load(open(os.path.join(ROOT, 'tweets', 'topics.json'), encoding='utf-8'))['tags']
     own = [t for f in sorted(glob.glob(os.path.join(ROOT, 'tweets', 'collected', '[0-9]*.json')))
            for t in json.load(open(f, encoding='utf-8')) if t['kind'] != 'retweet']
@@ -32,6 +36,7 @@ def main():
     for v in eng.values(): v.sort()
     out, cands = {}, []
     for t in own:
+        if t['id'] in old: out[t['id']] = old[t['id']]; continue
         raw = t['text']; clean = re.sub(r'@\w+|https?://\S+', '', raw).strip(); n = norm(clean); L = len(clean)
         sens = 1 if SENSITIVE.search(n) else 0
         if L < 25 or (SHORT.match(n) and L < 70): out[t['id']] = ['reply', 0, sens, int(t['date'][:4])]; continue
@@ -41,8 +46,15 @@ def main():
              + (1.5 if CITES.search(n) else 0) + (1 if t['id'] in tags else 0)
              + 2 * bisect.bisect_left(a, t['likes'] + 2 * t['retweets']) / max(1, len(a)) - (1 if raw.startswith('@') else 0))
         cands.append((s, t['id'])); out[t['id']] = ['archive', round(s, 2), sens, int(t['date'][:4])]
-    cands.sort(reverse=True)
-    for s, i in cands[:int(len(cands) * FEATURED_SHARE)]: out[i][0] = 'featured'
+    if old:
+        bar = min((v[1] for v in old.values() if v[0] == 'featured'), default=99)
+        for s, i in cands:
+            if s >= bar: out[i][0] = 'featured'
+        print(f'{len(cands) + sum(out[i][0] in ("reply", "announce") for i in out if i not in old)} new tweets scored; '
+              f"{sum(out[i][0] == 'featured' for i in out if i not in old)} featured")
+    else:
+        cands.sort(reverse=True)
+        for s, i in cands[:int(len(cands) * FEATURED_SHARE)]: out[i][0] = 'featured'
     with open(os.path.join(ROOT, 'tweets', 'scores.json'), 'w', encoding='utf-8') as fh:
         fh.write('{\n' + ',\n'.join(f'"{i}":{json.dumps(v)}' for i, v in sorted(out.items())) + '\n}\n')
     from collections import Counter
@@ -51,4 +63,4 @@ def main():
           f"{sum(v[2] for v in out.values() if v[0] in ('featured', 'archive'))} published ones marked sensitive")
 
 if __name__ == '__main__':
-    main()
+    main(keep='--keep' in sys.argv)

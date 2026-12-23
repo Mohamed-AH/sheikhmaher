@@ -544,6 +544,7 @@ function results(q) {
   const texts = hits.filter(h => h.type === 'text').map(h => textByKey[h.k]).filter(Boolean);
   const cats = hits.filter(h => h.type === 'cat').map(h => C[h.id]).filter(c => c && (c.n || c.up == null)).sort((a, b) => (a.n ? 0 : 1) - (b.n ? 0 : 1) || (a.up == null ? 0 : 1) - (b.up == null ? 0 : 1) || b.n - a.n);
   const items = hits.filter(h => h.type === 'item').map(h => [h.id, lessonIndex.get(h.id)]);
+  twTrackSearch(q, cats.length + texts.length + items.length, 'ssearch');
   const mark = t => { let s = esc(t); return s; };
   let html = '';
   if (cats.length || texts.length) html += `<div class="results-group"><h2>الكتب والأبواب: ${cnt(cats.length + texts.length, 'result')}</h2><div class="series-list">${texts.map(textCard).join('')}${cats.slice(0, 30).map(c => bookCard(c)).join('')}</div></div>`;
@@ -881,7 +882,7 @@ document.addEventListener('click', e => {
   twCopy(tw.full + '\n' + twUrlFor(tw, 'link'), 'نُسخت التغريدة');
 });
 
-// ---------- anonymous counts for the tweets pages ----------
+// ---------- anonymous counts for the whole site ----------
 // Kept in memory and sent once, as one small request, when the page is hidden or closed. No cookies and no identifiers:
 // the server keeps only a count per day for each view, tweet, share channel or search. Shared links carry ?s=<channel>,
 // so a visit that came from a share is counted as such, and the parameter is then taken off the address.
@@ -911,10 +912,22 @@ function twVisit() {   // once per page load: new or returning browser, and wher
   if (s) { p.delete('s'); history.replaceState(history.state, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash); }
 }
 let twLastQ = '';
-function twTrackSearch(q, n) {   // the words someone settled on, not every keystroke
+function twTrackSearch(q, n, kind = 'search') {   // the words someone settled on, not every keystroke ('ssearch': the library search)
   clearTimeout(window.__twq);
-  window.__twq = setTimeout(() => { q = q.trim(); if (q.length < 2 || q === twLastQ) return; twLastQ = q; twTrack('search', q); if (!n) twTrack('search0', q); }, 1500);
+  window.__twq = setTimeout(() => { q = q.trim(); if (q.length < 2 || kind + q === twLastQ) return; twLastQ = kind + q; twTrack(kind, q); if (!n) twTrack(kind + '0', q); }, 1500);
 }
+// listening and watching: each lesson counts once per page load when it starts and when it is heard to the end
+const twOnce = new Set();
+const twOne = (kind, key) => { if (key == null || twOnce.has(kind + key)) return; twOnce.add(kind + key); twTrack(kind, key); };
+
+// downloads (a lesson's file or PDF) and the 24-hour channel, counted from the click; the link itself does the rest
+document.addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a) return;
+  if (/\/rebroadcast(\/|\?|#|$)/.test(a.getAttribute('href') || '')) { twOne('live', 'open'); return; }
+  if (a.id === 'pDl' || a.id === 'qDl') { if (cur) twTrack('dl', cur[0]); return; }
+  const row = a.closest('.lesson[data-id]');
+  if (row && (a.hasAttribute('download') || /^(تنزيل|فتح)$/.test(a.getAttribute('aria-label') || '') || a.classList.contains('play'))) twTrack('dl', row.dataset.id);
+});
 
 // ---------- sharing a tweet: a sheet with WhatsApp, X, Telegram, copy, a picture for a status, and the phone's own share ----------
 // works on pages the server drew too: the words come from the card when the tweets aren't loaded
@@ -1091,10 +1104,12 @@ function route() {
   const dj = $('#dj-live');  // the 24-hour channel card: keep the one /rebroadcast/mini.js filled when the home page is drawn again
   const silent = twSilent; twSilent = false;
   if (html !== null) app.innerHTML = html;   // null: keep the page the server drew until the data it needs arrives
-  if (nav === 'tweets' && !silent) {   // a redraw once data arrives isn't a new view
+  if (!silent) {   // a redraw once data arrives isn't a new view
     twVisit();
-    const v = h === 'tweets' ? 'home' : h === 'tw-time' ? 'time' : h.startsWith('tweet-') ? 'tweet' : 'topic:' + h.slice(3);
-    twTrack('view', v); if (v === 'tweet') twTrack('open', h.slice(6));
+    if (nav === 'tweets') {
+      const v = h === 'tweets' ? 'home' : h === 'tw-time' ? 'time' : h.startsWith('tweet-') ? 'tweet' : 'topic:' + h.slice(3);
+      twTrack('view', v); if (v === 'tweet') twTrack('open', h.slice(6));
+    } else if (html !== null) twTrack('page', h || 'home');   // the server drops keys it doesn't know (a page not found)
   }
   const djSlot = $('#dj-live'); if (dj && djSlot) djSlot.replaceWith(dj);
   fixLinks(app); twEnhance(app);
@@ -1189,11 +1204,12 @@ function markPlaying() {
   $('#qPos').textContent = queue.length > 1 ? `الدرس ${N(qi + 1)} من ${N(queue.length)}` : '';
 }
 audio.addEventListener('play', markPlaying); audio.addEventListener('pause', markPlaying);
+audio.addEventListener('play', () => { if (cur) twOne('play', cur[0]); });
 audio.addEventListener('timeupdate', () => {
   if (!audio.duration) return;
   $('#pSeek').value = Math.round(audio.currentTime / audio.duration * 1000);
   $('#pCur').textContent = fmt(audio.currentTime); $('#pDur').textContent = fmt(audio.duration);
-  if (cur && nearEnd()) setHeard(cur[0], true);
+  if (cur && nearEnd()) { setHeard(cur[0], true); twOne('done', cur[0]); }
   if (cur && (Math.floor(audio.currentTime) % 10 === 0 || nearEnd())) savePos();
   sleepTick();
   if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && Math.floor(audio.currentTime) % 5 === 0) {
@@ -1201,7 +1217,7 @@ audio.addEventListener('timeupdate', () => {
   }
 });
 audio.addEventListener('ended', () => {
-  if (cur) { setHeard(cur[0], true); if (resume[cur[0]]) { delete resume[cur[0]]; store.set('resume', resume); } }
+  if (cur) { setHeard(cur[0], true); twOne('done', cur[0]); if (resume[cur[0]]) { delete resume[cur[0]]; store.set('resume', resume); } }
   if (sleep && sleep.lesson) { setSleep(''); return; }
   if (qi < queue.length - 1) { qi++; load(true); }
 });
@@ -1313,6 +1329,7 @@ async function playVideo(i) {
   const st = $('#vStage'); if (!st || !vq[i]) return;
   clearTimeout(vErrT); saveVideo();
   vi = i; const id = vidOf(vq[i]);
+  const pg = current(); if (/^[cs]-/.test(pg)) twOne('vplay', pg);   // videos count per book or section
   st.hidden = false; $('#vErr').hidden = true;
   $('#vTitle').textContent = vtitleOf(vq[i], vlist ? vlist.rows.findIndex(m => vidOf(m[0]) === id) : i);
   $('#vPos').textContent = vq.length > 1 ? `المقطع ${N(i + 1)} من ${N(vq.length)}` : '';

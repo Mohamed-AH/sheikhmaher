@@ -17,7 +17,7 @@ it reads its public pages, builds a clean catalog, and links/streams the origina
 - `tools/video_titles.py` → `data/video_titles.json` — YouTube titles for the videos the original site embeds without a name (nightly, new videos only)
 - `tools/video_groups.json` — the topics the video series are shown under, by the original site's series id; a new series lands in «مرئيات متنوعة» until it is placed (listed in `data/report.json` → `video_groups_unplaced`)
 
-- `tweets/collected/<year>.json` — the Sheikh's tweets from X (@MAAHERALQAHTANY), one file per year, merged from Apify exports by `tools/tweets_merge.py`
+- `tweets/collected/<year>.json` — the Sheikh's tweets from X (@MAAHERALQAHTANY), one file per year, merged from Apify exports by `tools/tweets_merge.py`; new ones arrive every night through `tools/tweets_fetch.py` (X's API, see `review/README.md`)
 - `tools/tweets_topics.py` → `tweets/topics.json` (10 topics, suggested per tweet), `tools/tweets_score.py` → `tweets/scores.json` (featured / archive / short replies / announcements)
 - `tools/tweets_publish.py` builds what the site shows: every featured and archive tweet except `tweets/hidden.json`, with `tweets/edits.json` and `tweets/topic_edits.json` applied. `build_site.py` writes it as `data/tw.<hash>.json` and makes `/tweets/` («فائدة اليوم»), `/tweets/<topic>/` and `/tweets/time/`
 - `review/` — the password-locked desk on Cloudflare where the Sheikh hides or edits tweets (setup in `review/README.md`)
