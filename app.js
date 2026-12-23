@@ -979,10 +979,11 @@ async function twImageMake(tw) {
   const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
   const wrap = (text, font, width) => {
     x.font = font; const out = [];
-    for (const para of text.split(/\n+/)) {
+    for (const para of text.replace(/\n{3,}/g, '\n\n').split('\n')) {
+      if (!para.trim()) { if (out.length && out[out.length - 1]) out.push(''); continue; }   // keep the tweet's own blank lines, one at most
       let line = '';
       for (const w of para.split(/\s+/).filter(Boolean)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > width && line) { out.push(line); line = w; } else line = t; }
-      if (line) out.push(line); out.push('');
+      if (line) out.push(line);
     }
     while (out.length && !out[out.length - 1]) out.pop();
     return out;
@@ -995,7 +996,7 @@ async function twImageMake(tw) {
   const rr = (x0, y0, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); };
   rr(60, 60, W - 120, H - 120, 36); x.fillStyle = '#ffffff'; x.fill(); x.strokeStyle = '#d6dfdd'; x.lineWidth = 2; x.stroke();
   x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
-  x.fillStyle = '#e9dcc0'; x.font = '200px Amiri, serif'; x.fillText('”', W - P + 20, 250);
+  x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#e9dcc0'; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
   x.fillStyle = '#a87412'; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
   x.fillStyle = '#0f2a2e'; x.font = `${size}px Amiri, serif`;
   lines.forEach((l, i) => l && x.fillText(l, W - P, top + size + i * lh));
@@ -1003,14 +1004,14 @@ async function twImageMake(tw) {
   x.strokeStyle = '#d6dfdd'; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
   x.fillStyle = '#0e5a55'; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
   if (tw.when) { x.fillStyle = '#566b6d'; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
-  // the site's mark and address on the left
-  const s = 64, lx = P, ly = fy + 50;
-  rr(lx, ly, s, s, 14); x.fillStyle = '#0e5a55'; x.fill();
+  // the site's mark and address on the left, level with the date
+  const s = 48, lx = P, ly = fy + 84;
+  rr(lx, ly, s, s, 11); x.fillStyle = '#0e5a55'; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
   x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke();
   x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = '#d39a2c'; x.fill();
-  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#566b6d'; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(location.host, lx + s + 18, ly + s / 2 + 9);
+  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#566b6d'; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(location.host, lx + s + 16, ly + s / 2 + 9);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
 }
 function twImageSave(tw) {
