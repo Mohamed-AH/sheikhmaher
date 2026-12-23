@@ -114,10 +114,10 @@ main_re = re.compile(r'<main id="app"[^>]*>.*?</main>', re.S)
 CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://www.youtube.com; "
        "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-       "img-src 'self' data: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
+       "img-src 'self' data: blob: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
        "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'")
 
-def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website'):
+def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website', og_image=None, og_alt=None):
     url = SITE + path if SITE else ''
     full_title = f'{title} | {SITE_NAME}' if title else SITE_NAME
     ld = []
@@ -143,10 +143,10 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_
         f'<meta property="og:site_name" content="{e(SITE_NAME)}">', f'<meta property="og:title" content="{e(title or SITE_NAME)}">',
         f'<meta property="og:description" content="{e(desc)}">', '<meta name="twitter:card" content="summary_large_image">',
     ]
-    if url: head += [f'<meta property="og:url" content="{e(url)}">', f'<meta property="og:image" content="{e(SITE)}og.png">',
+    if url: head += [f'<meta property="og:url" content="{e(url)}">', f'<meta property="og:image" content="{e(SITE)}{og_image or "og.png"}">',
                      '<meta property="og:image:type" content="image/png">', '<meta property="og:image:width" content="1200">',
-                     '<meta property="og:image:height" content="630">', f'<meta property="og:image:alt" content="{e(SITE_NAME)}">',
-                     f'<meta name="twitter:image" content="{e(SITE)}og.png">', f'<meta name="twitter:title" content="{e(title or SITE_NAME)}">',
+                     '<meta property="og:image:height" content="630">', f'<meta property="og:image:alt" content="{e(og_alt or SITE_NAME)}">',
+                     f'<meta name="twitter:image" content="{e(SITE)}{og_image or "og.png"}">', f'<meta name="twitter:title" content="{e(title or SITE_NAME)}">',
                      f'<meta name="twitter:description" content="{e(desc)}">']
     for x in ld: head.append('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>')
     if BEACON: head.append(f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{{"token": "{e(BEACON)}"}}\'></script>')
@@ -207,6 +207,7 @@ for f in ['styles.css', 'app.js', 'favicon.svg', 'favicon.ico', 'og.png', 'icon-
 # the root under its conventional name, for iOS versions and crawlers that ask for /apple-touch-icon.png directly
 shutil.copytree(os.path.join(ROOT, 'icons'), os.path.join(OUT, 'icons'), ignore=shutil.ignore_patterns('*.svg', 'preview.png'))
 shutil.copy(os.path.join(ROOT, 'icons', 'apple-touch-icon.png'), OUT)
+if os.path.isdir(os.path.join(ROOT, 'og')): shutil.copytree(os.path.join(ROOT, 'og'), os.path.join(OUT, 'og'))  # tools/make_tweet_cards.py
 shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json', 'tweets.json'))
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
 open(os.path.join(OUT, TW_PATH), 'w', encoding='utf-8').write(TW_JSON)
@@ -308,6 +309,9 @@ if TWD['tweets']:
     TITLE = {x['key']: x['t'] for x in TOPICS}
     GMONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
     X_URL = 'https://x.com/MAAHERALQAHTANY'
+    def og_for(k=None):  # the link-preview picture for the tweets pages, if tools/make_tweet_cards.py made it
+        n = f'og/tweets-{k}.png' if k else 'og/tweets.png'
+        return n if os.path.exists(os.path.join(ROOT, n)) else None
     def gdate(iso):  # the Gregorian date in Makkah time; the app adds the Hijri date beside it
         d = datetime.fromisoformat(iso.replace('Z', '+00:00')) + timedelta(hours=3)
         return f'{N(d.day).replace("٬", "")} {GMONTHS[d.month - 1]} {str(d.year).translate(AR)}'
@@ -319,7 +323,7 @@ if TWD['tweets']:
                 f'<a class="tw-date" href="tweet/{e(tid)}/" data-twd="{e(date)}"><span class="g">{gdate(date)}</span></a><div class="tw-topics">'
                 + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div>'
                 + (f'<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="{e(tid)}" aria-label="نسخ التغريدة" title="نسخ">{ICON_COPY}</button>'
-                f'<button class="icon-btn" type="button" data-twshare="{e(tid)}" aria-label="مشاركة التغريدة" title="مشاركة">{ICON_SHARE}</button></div>' if acts else '') + '</div></article>')
+                f'<button class="icon-btn tw-sharebtn" type="button" data-twshare="{e(tid)}" aria-label="مشاركة التغريدة" title="مشاركة">{ICON_SHARE}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>' if acts else '') + '</div></article>')
     tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
                        for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
     byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'
@@ -327,7 +331,7 @@ if TWD['tweets']:
     cr = [('الرئيسية', ''), ('التغريدات', 'tweets/')]
     page('tweets/', 'تغريدات الشيخ', f'فائدة كل يوم من تغريدات {SHEIKH} على منصة X، مع {N(len(TWD["tweets"]))} تغريدة مرتبة حسب الموضوع والسنة، وبحث فيها.',
          f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(cr)}<h1 class="kufi">تغريدات الشيخ</h1>{byline}{tabs("home")}</div></div>'
-         '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in feat[:40]) + '</div></div>', crumbs=cr)
+         '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in feat[:40]) + '</div></div>', crumbs=cr, og_image=og_for(), og_alt='تغريدات الشيخ')
     sitemap.append(('tweets/', .7))
     crt = cr + [('على مرّ السنين', 'tweets/time/')]
     page('tweets/time/', 'التغريدات على مرّ السنين', f'تغريدات {SHEIKH} مرتبة بالسنة والشهر الهجري.',
@@ -339,7 +343,7 @@ if TWD['tweets']:
         crx = cr + [(x['t'], path)]
         page(path, f'{x["t"]} | تغريدات الشيخ', f'تغريدات {SHEIKH} في {x["t"]}: {N(len(ts))} تغريدة.',
              f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crx)}<h1 class="kufi">{e(x["t"])}</h1>{byline}{tabs("topic")}</div></div>'
-             '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx)
+             '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx, og_image=og_for(x['key']), og_alt=x['t'])
         sitemap.append((path, .6))
 
     # one page per tweet: what a shared link opens and what search engines index. Short tweets that aren't
@@ -381,7 +385,7 @@ if TWD['tweets']:
               'author': {'@type': 'Person', 'name': 'ماهر بن ظافر القحطاني', 'url': X_URL},
               'about': [TITLE[k] for k in tps if k in TITLE] or None}
         ld = {k: v for k, v in ld.items() if v is not None}
-        page(path, snippet(flat, 60), snippet(flat, 155), body, crumbs=crw, noindex=not keep, extra_ld=ld, og_type='article')
+        page(path, snippet(flat, 60), snippet(flat, 155), body, crumbs=crw, noindex=not keep, extra_ld=ld, og_type='article', og_image=og_for(top), og_alt=TITLE[top] if top else 'تغريدات الشيخ')
         if keep:
             indexed += 1
             sitemap.append((path, .5 if f else .4, date[:10]))

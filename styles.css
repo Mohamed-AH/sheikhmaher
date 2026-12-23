@@ -539,3 +539,27 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
   .spine.stack { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000) 0 6px, var(--accent) 6px); box-shadow: 4px -4px 0 -1px var(--surface), 4px -4px 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 8px -8px 0 -1px var(--surface), 8px -8px 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
   .tweet.feat { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 }
+
+/* sharing a tweet: a bottom sheet on phones, a small dialog on wider screens */
+html.tw-sheet-open { overflow: hidden; }
+.tw-sheet { position: fixed; inset: 0; z-index: 45; background: rgba(5, 15, 16, .45); display: flex; align-items: flex-end; justify-content: center; }
+.tw-sheet[hidden] { display: none; }
+.tw-sheet-box { width: 100%; max-width: 520px; background: var(--surface); color: var(--ink); border-radius: 20px 20px 0 0; padding: 18px 20px calc(20px + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow); }
+.tw-sheet-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tw-sheet-h h2 { font-size: 1.05rem; font-weight: 600; }
+.tw-sheet-h .icon-btn { font-size: 1.4rem; line-height: 1; }
+.tw-sheet-q { margin: 8px 0 16px; color: var(--muted); font-family: var(--f-book); font-size: 1.05rem; line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tw-sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tw-sheet-grid a, .tw-sheet-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 10px 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); color: var(--ink); font: inherit; font-size: .88rem; cursor: pointer; text-align: center; }
+.tw-sheet-grid a:hover, .tw-sheet-grid button:hover { border-color: var(--brand); color: var(--brand); }
+.tw-sheet-grid button[hidden] { display: none; }
+.tw-sheet-grid svg { width: 26px; height: 26px; color: var(--brand); }
+@media (min-width: 700px) { .tw-sheet { align-items: center; } .tw-sheet-box { border-radius: 20px; } }
+/* the share button says so on a single tweet and on «فائدة اليوم», where sharing is most likely */
+.tw-sharebtn .lbl { display: none; }
+.tweets.one .tw-sharebtn, .tw-daily .tw-sharebtn { width: auto; padding: 0 14px; gap: 8px; background: var(--brand); border-color: var(--brand); color: var(--surface); }
+.tweets.one .tw-sharebtn svg, .tw-daily .tw-sharebtn svg { margin: 0; }
+.tweets.one .tw-sharebtn .lbl, .tw-daily .tw-sharebtn .lbl { display: inline; font-size: .92rem; }
+.tw-sheet-q[hidden], .tw-sheet-grid[hidden], .tw-sheet-pic[hidden] { display: none; }
+.tw-sheet-pic img { display: block; max-width: 100%; max-height: 55vh; margin: 12px auto; border-radius: 10px; border: 1px solid var(--line); }
+.tw-sheet-picacts { display: flex; gap: 10px; justify-content: center; }
