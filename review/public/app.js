@@ -13,7 +13,8 @@ const T={
   exH:"تحديث الموقع",exP:n=>`أخفيت ${n} تغريدة في هذه السنة. اضغط الزر ليُحدَّث الموقع بما أخفيته وعدّلته.`,
   dlJson:"تنزيل JSON",dlCsv:"تنزيل CSV",cp:"نسخ JSON",copied:"تم النسخ.",saved:"تم التنزيل.",failed:"لم يكتمل. جرّب النسخ.",
   saveErr:"لم يُحفظ القرار. حاول مرة أخرى.",year:"السنة",out:"خروج",signedOut:"انتهت الجلسة. سجّل الدخول من جديد.",
-  pub:"تحديث الموقع",pubQ:()=>"سيُحدَّث موقع الشيخ خلال دقائق بما أخفيته وعدّلته في كل السنوات. هل تريد المتابعة؟",pubYes:"نعم، حدّث الموقع",pubNo:"إلغاء",pubOk:j=>`حُدّث الموقع: ${j.hidden} مخفية، ${j.edited||0} معدّلة.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات"},
+  pub:"تحديث الموقع",pubQ:()=>"سيُحدَّث موقع الشيخ خلال دقائق بما أخفيته وعدّلته في كل السنوات. هل تريد المتابعة؟",pubYes:"نعم، حدّث الموقع",pubNo:"إلغاء",pubOk:j=>`حُدّث الموقع: ${j.hidden} مخفية، ${j.edited||0} معدّلة.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات",
+  fetch:"جلب الجديد",fetching:"بدأ جلب التغريدات الجديدة من X. سيظهر الجديد هنا وفي الموقع خلال دقائق.",fetchOff:"الجلب غير مفعّل بعد: يحتاج مفتاح GitHub الذي يشغّل المهام.",fetchNo:"مفتاح GitHub لا يسمح بتشغيل الجلب. أضف له صلاحية Actions.",fetchOk:"انتهى الجلب. حدّث الصفحة لترى الجديد إن وُجد.",fetchBad:"لم يكتمل الجلب. تحقق من مفتاح X في GitHub."},
  en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"All these tweets show on the site. Hide what you don't want and edit what needs it; sensitive ones come first.",lang:"العربية",stats:"Statistics",
   pending:"Not checked",approved:"Kept",skipped:"Hidden",all:"All",total:"Total",
   q:"Search the text…",newest:"Newest first",oldest:"Oldest first",liked:"Most engagement",sensFirst:"Sensitive first",featFirst:"Featured first",feat:"Featured",sens:"Sensitive",rt:"Show retweets",
@@ -25,7 +26,8 @@ const T={
   exH:"Update the site",exP:n=>`You hid ${n} tweets this year. Press the button to update the site with what you hid and edited.`,
   dlJson:"Download JSON",dlCsv:"Download CSV",cp:"Copy JSON",copied:"Copied.",saved:"Downloaded.",failed:"That didn't finish. Try Copy.",
   saveErr:"The decision wasn't saved. Try again.",year:"Year",out:"Sign out",signedOut:"Your session ended. Sign in again.",
-  pub:"Update the site",pubQ:()=>"The Sheikh's site updates within minutes with what you hid and edited, in all years. Go ahead?",pubYes:"Yes, update the site",pubNo:"Cancel",pubOk:j=>`Site updated: ${j.hidden} hidden, ${j.edited||0} edited.`,pubOff:"Sending to the site isn't switched on yet. Use the download.",allYears:"All years"}
+  pub:"Update the site",pubQ:()=>"The Sheikh's site updates within minutes with what you hid and edited, in all years. Go ahead?",pubYes:"Yes, update the site",pubNo:"Cancel",pubOk:j=>`Site updated: ${j.hidden} hidden, ${j.edited||0} edited.`,pubOff:"Sending to the site isn't switched on yet. Use the download.",allYears:"All years",
+  fetch:"Fetch new tweets",fetching:"Started fetching new tweets from X. Anything new shows here and on the site within minutes.",fetchOff:"Fetching isn't switched on yet: it needs the GitHub token that runs workflows.",fetchNo:"The GitHub token can't run the fetch. Give it the Actions permission.",fetchOk:"The fetch finished. Refresh the page to see anything new.",fetchBad:"The fetch didn't finish. Check the X key in GitHub."}
 };
 let lang="ar";try{lang=localStorage.getItem("smt-lang")||"ar"}catch(e){}
 const $=id=>document.getElementById(id);
@@ -54,7 +56,7 @@ function labels(){
  $("sort").innerHTML=[["sens","sensFirst"],["feat","featFirst"],["oldest","oldest"],["newest","newest"],["liked","liked"]].map(([v,k])=>`<option value="${v}"${v===sort?" selected":""}>${esc(t(k))}</option>`).join("");
  $("topicF").innerHTML=`<option value="">${esc(t("allTopics"))}</option>`+topics.map(x=>`<option value="${esc(x.key)}"${x.key===topicF?" selected":""}>${esc(x.t)}</option>`).join("")+`<option value="none"${topicF==="none"?" selected":""}>${esc(t("noTopic"))}</option>`;$("topicF").setAttribute("aria-label",t("topic"));
  $("year").innerHTML=years.map(y=>`<option value="${y.year}"${y.year===year?" selected":""}>${y.year} (${y.count})</option>`).join("");
- for(const k of["dlJson","dlCsv","pub"])$(k).textContent=t(k);$("cpJson").textContent=t("cp");$("more").textContent=t("more");
+ for(const k of["dlJson","dlCsv","pub","fetch"])$(k).textContent=t(k);$("cpJson").textContent=t("cp");$("more").textContent=t("more");
  $("confYes").textContent=t("pubYes");$("confNo").textContent=t("pubNo");
 }
 function pool(){return tweets.filter(x=>showRt||x.kind!=="retweet")}
@@ -161,6 +163,20 @@ $("confYes").addEventListener("click",async()=>{
  finally{$("confYes").disabled=false;$("conf").hidden=true}
 });
 
+// «جلب الجديد»: start the nightly X fetch now, then check on it every 20 seconds for up to six minutes
+$("fetch").addEventListener("click",async()=>{
+ const b=$("fetch");b.disabled=true;
+ try{const r=await fetch("/api/fetch",{method:"POST",credentials:"same-origin"});
+  if(r.status===501){$("msg").textContent=t("fetchOff");return}
+  if(r.status===403){$("msg").textContent=t("fetchNo");return}
+  if(!r.ok)throw 0;$("msg").textContent=t("fetching");
+  const since=Date.now()-5000;
+  for(let i=0;i<18;i++){await new Promise(z=>setTimeout(z,20000));
+   const j=await fetch("/api/fetch",{credentials:"same-origin"}).then(x=>x.json()).catch(()=>({}));
+   if(j.status==="completed"&&Date.parse(j.at)>=since){$("msg").textContent=j.conclusion==="success"?t("fetchOk"):t("fetchBad");return}}
+ }catch(e){$("msg").textContent=t("failed")}
+ finally{b.disabled=false}
+});
 $("dlJson").hidden=$("dlCsv").hidden=false;
 render();$("note").textContent=t("loading");
 call("/api/topics").then(r=>{topics=r;render()}).catch(()=>{});

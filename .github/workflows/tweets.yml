@@ -1,0 +1,44 @@
+name: Fetch new tweets
+
+# Adds the Sheikh's new tweets from X (tools/tweets_fetch.py). Runs every night as part of "Refresh catalog and deploy"
+# (site.yml), and on its own when the review desk's «جلب الجديد» button or "Run workflow" starts it. Its commit reaches
+# Cloudflare Pages straight away; the GitHub Pages copy follows with the nightly build.
+# Needs the repository secret X_BEARER (review/README.md); without it the run says so and changes nothing.
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      X_BEARER:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tweets-fetch
+      cancel-in-progress: false
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read new tweets from X
+        env:
+          X_BEARER: ${{ secrets.X_BEARER }}
+        run: python3 -I tools/tweets_fetch.py
+      - name: Commit if anything is new
+        run: |
+          git config user.name "tweets-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add tweets/
+          if git diff --cached --quiet; then echo "No new tweets"; exit 0; fi
+          git commit -q -m "Add new tweets from X"
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
