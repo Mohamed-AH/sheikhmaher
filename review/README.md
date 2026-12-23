@@ -44,7 +44,7 @@ the site's Pages project → Metrics, turn on Web Analytics (or set `CF_BEACON_T
 
 ## Deploying from GitHub
 In Cloudflare → Workers & Pages → `sheikhmaher-tweet-review` → Settings → Builds, connect this repo with **Root directory**
-`review` (deploy command `npx wrangler deploy`). Cloudflare then redeploys the review desk after every merge to `main`;
+`review` (deploy command `npx wrangler deploy`). Cloudflare then redeploys the review desk after every merge to `main` (connected on 23 December 2026);
 set **Build watch paths** to `review/*` to skip site-only changes. Secrets set with `wrangler secret put` stay as they are.
 Database changes in `migrations/` still need running once, in the D1 database's **Console** tab or with
 `npx wrangler d1 execute sheikhmaher-tweet-review --remote --file migrations/<file>`.
