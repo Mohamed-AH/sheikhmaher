@@ -114,7 +114,7 @@ main_re = re.compile(r'<main id="app"[^>]*>.*?</main>', re.S)
 CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://www.youtube.com; "
        "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
-       "img-src 'self' data: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
+       "img-src 'self' data: blob: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
        "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'")
 
 def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website', og_image=None, og_alt=None):
