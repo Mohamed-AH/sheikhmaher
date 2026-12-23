@@ -1,7 +1,8 @@
 // Review desk for the Sheikh's tweets, behind one shared password.
 // Tweets are read from this repo (tweets/collected/*.json on main); decisions are kept in D1.
 // Routes: GET /login, POST /login, POST /logout, GET /api/years, GET /api/topics, GET /api/tweets?year=,
-//         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish
+//         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish, GET /api/stats?days=
+//         POST /e: open to the site, the anonymous counts its tweets pages send (see collect below)
 // Topics: tweets/topics.json holds the topic list and a suggestion per tweet; the Sheikh's own choice is kept in D1.
 const DAY = 86400;
 const SESSION_DAYS = 30;
@@ -13,6 +14,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/login') return req.method === 'POST' ? login(req, env) : loginPage();
+      if (url.pathname === '/e') return collect(req, env);   // before the password: the public site sends these
       if (req.method !== 'GET' && !sameOrigin(req, url)) return json({ error: 'bad origin' }, 403);
       if (!(await signedIn(req, env))) {
         return url.pathname.startsWith('/api/') ? json({ error: 'signed out' }, 401) : Response.redirect(url.origin + '/login', 303);
@@ -108,6 +110,7 @@ async function api(req, env, url) {
     return json({ id: m[1], status: b.status, text, topics, at });
   }
   if (p === '/api/approved' && req.method === 'GET') return json(await approved(env));
+  if (p === '/api/stats' && req.method === 'GET') return stats(env, url);
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
   return json({ error: 'not found' }, 404);
 }
@@ -159,6 +162,63 @@ async function publish(env) {
     await gh('git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: commit.sha }) });
     return json({ ok: true, hidden: hidden.length, edited: Object.keys(edits).length });
   } catch (e) { console.error(e); return json({ error: String(e.message || e) }, 502); }
+}
+
+// ---- counts from the site ------------------------------------------------------------------
+// The tweets pages send one small batch per visit (navigator.sendBeacon when the page is hidden): which views were seen, which
+// tweets opened, copied or shared and how, what was searched, where the visit came from, and whether the browser had visited
+// before. No cookies, no IP addresses and no identifiers are kept: only a count per day and key. One D1 row write per key.
+const KINDS = {
+  view: /^(home|time|tweet|search|topic:[a-z]{2,20})$/,
+  open: /^\d{5,25}$/, copy: /^\d{5,25}$/, shared: /^\d{5,25}$/,
+  share: /^(wa|x|tg|link|img|more)$/,
+  from: /^(wa|x|tg|link|img|more|google|bing|social|other|direct)$/,
+  visit: /^(new|back)$/,
+  search: /^.{2,60}$/su, search0: /^.{2,60}$/su,
+};
+async function collect(req, env) {
+  const ok = new Response(null, { status: 204 });
+  if (req.method !== 'POST') return ok;
+  const origins = String(env.SITE_ORIGINS || 'https://sheikhmaheralqahtani.com').split(/[\s,]+/);
+  const o = req.headers.get('Origin');
+  if (!o || !origins.includes(o)) return ok;       // say nothing to anyone else
+  const raw = await req.text();
+  if (raw.length > 6000) return ok;
+  let ev; try { ev = JSON.parse(raw).e; } catch (e) { return ok; }
+  if (!Array.isArray(ev)) return ok;
+  const day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // Makkah's date
+  const n = new Map();
+  for (const x of ev.slice(0, 40)) {
+    if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string') continue;
+    const k = x[0], v = x[1].normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!KINDS[k] || !KINDS[k].test(v)) continue;
+    const key = k + '\u0001' + v; n.set(key, Math.min(5, (n.get(key) || 0) + 1));   // one visit counts a key at most five times
+  }
+  if (!n.size) return ok;
+  const up = env.DB.prepare('INSERT INTO stats (day, kind, key, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(day, kind, key) DO UPDATE SET n = n + ?4');
+  await env.DB.batch([...n].map(([k, c]) => { const [kind, key] = k.split('\u0001'); return up.bind(day, kind, key, c); }));
+  if (Math.random() < .01) await env.DB.prepare('DELETE FROM stats WHERE day < ?').bind(new Date(Date.now() - 400 * DAY * 1000).toISOString().slice(0, 10)).run();
+  return ok;
+}
+// the report in the review desk: totals for the last N days, the top keys of each kind, and the words of the top tweets
+async function stats(env, url) {
+  const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 30));
+  const since = new Date(Date.now() + 3 * 3600e3 - (days - 1) * DAY * 1000).toISOString().slice(0, 10);
+  const [{ results: rows }, { results: daily }] = await Promise.all([
+    env.DB.prepare('SELECT kind, key, SUM(n) AS n FROM stats WHERE day >= ? GROUP BY kind, key ORDER BY n DESC').bind(since).all(),
+    env.DB.prepare("SELECT day, kind, SUM(n) AS n FROM stats WHERE day >= ? AND kind IN ('visit', 'view', 'shared') GROUP BY day, kind ORDER BY day").bind(since).all(),
+  ]);
+  const by = {}; for (const r of rows) (by[r.kind] ||= []).push([r.key, r.n]);
+  const top = k => (by[k] || []).slice(0, 15);
+  // the words of the tweets in the top lists, from the year files they belong to (a tweet id carries its time)
+  const ids = new Set([...top('open'), ...top('shared'), ...top('copy')].map(([id]) => id)), text = {};
+  const years = new Set([...ids].map(id => new Date(Number(BigInt(id) >> 22n) + 1288834974657).getUTCFullYear()));
+  for (const y of years) {
+    try { for (const t of await repoJson(env, `tweets/collected/${y}.json`)) if (ids.has(t.id)) text[t.id] = t.text.slice(0, 220); } catch (e) { }
+  }
+  return json({ days, since, daily, total: Object.fromEntries(Object.entries(by).map(([k, l]) => [k, l.reduce((a, [, n]) => a + n, 0)])),
+    open: top('open'), shared: top('shared'), copy: top('copy'), share: by.share || [], from: by.from || [], visit: by.visit || [],
+    view: by.view || [], search: top('search'), search0: top('search0'), text });
 }
 
 // ---- responses -----------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 {
 
 const T={
- ar:{h1:"مراجعة تغريدات الشيخ ماهر القحطاني",sub:"كل هذه التغريدات تظهر في الموقع. أخفِ ما لا تريده، وعدّل ما يحتاج، والحساسة تظهر أولاً.",lang:"English",
+ ar:{h1:"مراجعة تغريدات الشيخ ماهر القحطاني",sub:"كل هذه التغريدات تظهر في الموقع. أخفِ ما لا تريده، وعدّل ما يحتاج، والحساسة تظهر أولاً.",lang:"English",stats:"الإحصاءات",
   pending:"لم تُراجع",approved:"أُبقيت",skipped:"مخفية",all:"الكل",total:"الإجمالي",
   q:"ابحث في النص…",newest:"الأحدث أولاً",oldest:"الأقدم أولاً",liked:"الأكثر تفاعلاً",sensFirst:"الحساسة أولاً",featFirst:"المختارة أولاً",feat:"مختارة",sens:"حساسة",rt:"إظهار إعادات التغريد",
   approve:"إبقاء",edit:"تعديل",skip:"إخفاء",undo:"إرجاع",save:"حفظ التعديل",cancel:"إلغاء",view:"عرض على X",
@@ -14,7 +14,7 @@ const T={
   dlJson:"تنزيل JSON",dlCsv:"تنزيل CSV",cp:"نسخ JSON",copied:"تم النسخ.",saved:"تم التنزيل.",failed:"لم يكتمل. جرّب النسخ.",
   saveErr:"لم يُحفظ القرار. حاول مرة أخرى.",year:"السنة",out:"خروج",signedOut:"انتهت الجلسة. سجّل الدخول من جديد.",
   pub:"تحديث الموقع",pubQ:()=>"سيُحدَّث موقع الشيخ خلال دقائق بما أخفيته وعدّلته في كل السنوات. هل تريد المتابعة؟",pubYes:"نعم، حدّث الموقع",pubNo:"إلغاء",pubOk:j=>`حُدّث الموقع: ${j.hidden} مخفية، ${j.edited||0} معدّلة.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات"},
- en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"All these tweets show on the site. Hide what you don't want and edit what needs it; sensitive ones come first.",lang:"العربية",
+ en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"All these tweets show on the site. Hide what you don't want and edit what needs it; sensitive ones come first.",lang:"العربية",stats:"Statistics",
   pending:"Not checked",approved:"Kept",skipped:"Hidden",all:"All",total:"Total",
   q:"Search the text…",newest:"Newest first",oldest:"Oldest first",liked:"Most engagement",sensFirst:"Sensitive first",featFirst:"Featured first",feat:"Featured",sens:"Sensitive",rt:"Show retweets",
   approve:"Keep",edit:"Edit",skip:"Hide",undo:"Undo",save:"Save edit",cancel:"Cancel",view:"View on X",
@@ -49,7 +49,7 @@ async function call(path,opt={}){
 }
 function labels(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
- for(const k of["h1","sub","lang","exH","out"])$(k).textContent=t(k);
+ for(const k of["h1","sub","lang","exH","out","stats"])$(k).textContent=t(k);
  $("q").placeholder=t("q");$("rtLbl").textContent=t("rt");$("year").setAttribute("aria-label",t("year"));
  $("sort").innerHTML=[["sens","sensFirst"],["feat","featFirst"],["oldest","oldest"],["newest","newest"],["liked","liked"]].map(([v,k])=>`<option value="${v}"${v===sort?" selected":""}>${esc(t(k))}</option>`).join("");
  $("topicF").innerHTML=`<option value="">${esc(t("allTopics"))}</option>`+topics.map(x=>`<option value="${esc(x.key)}"${x.key===topicF?" selected":""}>${esc(x.t)}</option>`).join("")+`<option value="none"${topicF==="none"?" selected":""}>${esc(t("noTopic"))}</option>`;$("topicF").setAttribute("aria-label",t("topic"));

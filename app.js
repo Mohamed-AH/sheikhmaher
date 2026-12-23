@@ -765,6 +765,7 @@ function twSearchBody() {
   const terms = twS.q.trim().split(/\s+/).map(twStem).filter(w => w.length > 1);
   const v = TW.tweets.filter(t => (!twS.t || t.topics.includes(twS.t)) && (!twS.f || t.f) && terms.every(w => t.nt.includes(w)))
     .sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
+  if (twS.q.trim()) twTrackSearch(twS.q, v.length);
   return `<p class="tw-count num" role="status">${v.length ? `${N(v.length)} تغريدة` : ''}</p>` + (v.length ? `<div class="tweets">${paged(v, t => tweetCard(t, terms), 30)}</div>` : '<div class="empty-note">لا توجد تغريدات تطابق البحث. جرّب كلمة أقصر.</div>');
 }
 const twSearching = () => !!(twS.q.trim() || twS.t || twS.f);
@@ -876,8 +877,44 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b) return;
   const tw = twFromCard(b.dataset.twcopy || b.dataset.twshare, b.closest('article')); if (!tw) return;
   if (b.dataset.twshare) { twShareOpen(tw, b); return; }
-  twCopy(tw.full + '\n' + tw.url, 'نُسخت التغريدة');
+  twTrack('copy', tw.id);
+  twCopy(tw.full + '\n' + twUrlFor(tw, 'link'), 'نُسخت التغريدة');
 });
+
+// ---------- anonymous counts for the tweets pages ----------
+// Kept in memory and sent once, as one small request, when the page is hidden or closed. No cookies and no identifiers:
+// the server keeps only a count per day for each view, tweet, share channel or search. Shared links carry ?s=<channel>,
+// so a visit that came from a share is counted as such, and the parameter is then taken off the address.
+const twStatsUrl = document.querySelector('meta[name="tw-stats"]')?.content || '';
+const twQ = [];
+function twTrack(kind, key) { if (twStatsUrl && key && twQ.length < 40) twQ.push([kind, String(key).slice(0, 60)]); }
+function twFlush() {
+  if (!twQ.length || !twStatsUrl) return;
+  const body = JSON.stringify({ e: twQ.splice(0) });
+  try { if (!navigator.sendBeacon || !navigator.sendBeacon(twStatsUrl, body)) fetch(twStatsUrl, { method: 'POST', body, keepalive: true, mode: 'no-cors' }).catch(() => { }); } catch (e) { }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') twFlush(); });
+window.addEventListener('pagehide', twFlush);
+let twVisitCounted = false;
+function twVisit() {   // once per page load: new or returning browser, and where the visit came from
+  if (twVisitCounted || !twStatsUrl) return; twVisitCounted = true;
+  let seen = false; try { seen = !!localStorage.getItem('tw-seen'); localStorage.setItem('tw-seen', '1'); } catch (e) { }
+  twTrack('visit', seen ? 'back' : 'new');
+  const p = new URLSearchParams(location.search), s = p.get('s');
+  let from = s && /^(wa|x|tg|link|img|more)$/.test(s) ? s : '';
+  if (!from) {
+    let h = ''; try { h = new URL(document.referrer).hostname; } catch (e) { }
+    from = !h ? 'direct' : h === location.hostname ? '' : /google\./.test(h) ? 'google' : /bing\.|duckduckgo/.test(h) ? 'bing'
+      : /whatsapp/.test(h) ? 'wa' : /(^|\.)(t\.co|x\.com|twitter\.com)$/.test(h) ? 'x' : /telegram|t\.me/.test(h) ? 'tg' : /facebook|instagram|snapchat|tiktok|youtube/.test(h) ? 'social' : 'other';
+  }
+  if (from) twTrack('from', from);
+  if (s) { p.delete('s'); history.replaceState(history.state, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash); }
+}
+let twLastQ = '';
+function twTrackSearch(q, n) {   // the words someone settled on, not every keystroke
+  clearTimeout(window.__twq);
+  window.__twq = setTimeout(() => { q = q.trim(); if (q.length < 2 || q === twLastQ) return; twLastQ = q; twTrack('search', q); if (!n) twTrack('search0', q); }, 1500);
+}
 
 // ---------- sharing a tweet: a sheet with WhatsApp, X, Telegram, copy, a picture for a status, and the phone's own share ----------
 // works on pages the server drew too: the words come from the card when the tweets aren't loaded
@@ -889,6 +926,8 @@ function twFromCard(id, card) {
   const by = 'فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله';
   return { id, body, when, by, url: twLink({ id }), full: `${body}\n\n— ${by}${when ? '، ' + when : ''}` };
 }
+const twUrlFor = (tw, ch) => tw.url + (tw.url.includes('?') ? '&' : '?') + 's=' + ch;
+function twShared(tw, ch) { twTrack('share', ch); twTrack('shared', tw.id); }
 function twCopy(text, done) { navigator.clipboard.writeText(text).then(() => toast(done)).catch(() => toast('تعذّر النسخ')); }
 const SH_ICO = {
   wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 18.8z"/><path d="M9 9.5c.3 2 2.2 4.2 4.6 4.9l1.2-1.2 1.6.8c-.3 1.2-1.3 1.8-2.5 1.6-3-.6-5.6-3.3-6-6.3-.1-1.1.5-2 1.6-2.3l.8 1.6z" fill="currentColor" stroke="none"/></svg>',
@@ -921,9 +960,9 @@ function twShareOpen(tw, from) {
       const a = e.target.closest('[data-sh]'); if (!a || !twSh) return;
       const k = a.dataset.sh;
       if (k === 'close') return twShareClose();
-      if (k === 'wa' || k === 'x' || k === 'tg') { setTimeout(twShareClose, 0); return; }   // the link opens the app; the sheet just closes
-      if (k === 'link') { twCopy(twSh.url, 'نُسخ رابط التغريدة'); twShareClose(); return; }
-      if (k === 'more') { navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text: twSh.full, url: twSh.url }).catch(() => { }); twShareClose(); return; }
+      if (k === 'wa' || k === 'x' || k === 'tg') { twShared(twSh, k); setTimeout(twShareClose, 0); return; }   // the link opens the app; the sheet just closes
+      if (k === 'link') { twShared(twSh, 'link'); twCopy(twUrlFor(twSh, 'link'), 'نُسخ رابط التغريدة'); twShareClose(); return; }
+      if (k === 'more') { twShared(twSh, 'more'); navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text: twSh.full, url: twUrlFor(twSh, 'more') }).catch(() => { }); twShareClose(); return; }
       if (k === 'img') twImageShow(twSh, a);
       if (k === 'back') twSheetPic(false);
       if (k === 'picgo') twImageSave(twSh);
@@ -939,9 +978,9 @@ function twShareOpen(tw, from) {
   twSh = tw; twShFrom = from; twShImg = null;
   const enc = encodeURIComponent;
   el.querySelector('.tw-sheet-q').textContent = twSnip(tw.body, 140);
-  el.querySelector('[data-sh="wa"]').href = 'https://wa.me/?text=' + enc(tw.full + '\n' + tw.url);
-  el.querySelector('[data-sh="x"]').href = 'https://x.com/intent/post?text=' + enc(twSnip(tw.body, 200) + '\n— الشيخ ماهر القحطاني') + '&url=' + enc(tw.url);
-  el.querySelector('[data-sh="tg"]').href = 'https://t.me/share/url?url=' + enc(tw.url) + '&text=' + enc(tw.full);
+  el.querySelector('[data-sh="wa"]').href = 'https://wa.me/?text=' + enc(tw.full + '\n' + twUrlFor(tw, 'wa'));
+  el.querySelector('[data-sh="x"]').href = 'https://x.com/intent/post?text=' + enc(twSnip(tw.body, 200) + '\n— الشيخ ماهر القحطاني') + '&url=' + enc(twUrlFor(tw, 'x'));
+  el.querySelector('[data-sh="tg"]').href = 'https://t.me/share/url?url=' + enc(twUrlFor(tw, 'tg')) + '&text=' + enc(tw.full);
   el.querySelector('[data-sh="more"]').hidden = !navigator.share;
   const ib = el.querySelector('[data-sh="img"] span'); ib.textContent = 'صورة للحالة';
   twSheetPic(false);
@@ -1017,6 +1056,7 @@ async function twImageMake(tw) {
 function twImageSave(tw) {
   const blob = twShImg; if (!blob) return;
   const file = twImageFile(tw, blob);
+  twShared(tw, 'img');
   if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).then(() => twShareClose()).catch(() => { }); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
@@ -1051,6 +1091,11 @@ function route() {
   const dj = $('#dj-live');  // the 24-hour channel card: keep the one /rebroadcast/mini.js filled when the home page is drawn again
   const silent = twSilent; twSilent = false;
   if (html !== null) app.innerHTML = html;   // null: keep the page the server drew until the data it needs arrives
+  if (nav === 'tweets' && !silent) {   // a redraw once data arrives isn't a new view
+    twVisit();
+    const v = h === 'tweets' ? 'home' : h === 'tw-time' ? 'time' : h.startsWith('tweet-') ? 'tweet' : 'topic:' + h.slice(3);
+    twTrack('view', v); if (v === 'tweet') twTrack('open', h.slice(6));
+  }
   const djSlot = $('#dj-live'); if (dj && djSlot) djSlot.replaceWith(dj);
   fixLinks(app); twEnhance(app);
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
