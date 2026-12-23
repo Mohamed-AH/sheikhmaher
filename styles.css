@@ -446,7 +446,8 @@ body.has-player .toast { bottom: 126px; }
 
 /* tweets: the Sheikh's posts from X (data/tweets.json, built by tools/tweets_publish.py) */
 .tw-head { background: radial-gradient(900px 320px at 90% -20%, var(--accent-soft), transparent 60%), var(--surface); }
-.tw-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tw-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tw-tabs::-webkit-scrollbar { display: none; }
 .tw-tabs a { flex: none; padding: 10px 16px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: .95rem; }
 .tw-tabs a:hover { color: var(--brand); }
 .tw-tabs a[aria-current="page"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 500; }
