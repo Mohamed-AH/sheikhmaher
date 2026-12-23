@@ -890,6 +890,7 @@ const twStatsUrl = document.querySelector('meta[name="tw-stats"]')?.content || '
 const twQ = [];
 function twTrack(kind, key) { if (twStatsUrl && key && twQ.length < 40) twQ.push([kind, String(key).slice(0, 60)]); }
 function twFlush() {
+  for (const k in twSq) twSearchDone(k);
   if (!twQ.length || !twStatsUrl) return;
   const body = JSON.stringify({ e: twQ.splice(0) });
   try { if (!navigator.sendBeacon || !navigator.sendBeacon(twStatsUrl, body)) fetch(twStatsUrl, { method: 'POST', body, keepalive: true, mode: 'no-cors' }).catch(() => { }); } catch (e) { }
@@ -911,10 +912,22 @@ function twVisit() {   // once per page load: new or returning browser, and wher
   if (from) twTrack('from', from);
   if (s) { p.delete('s'); history.replaceState(history.state, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash); }
 }
-let twLastQ = '';
-function twTrackSearch(q, n, kind = 'search') {   // the words someone settled on, not every keystroke ('ssearch': the library search)
-  clearTimeout(window.__twq);
-  window.__twq = setTimeout(() => { q = q.trim(); if (q.length < 2 || kind + q === twLastQ) return; twLastQ = kind + q; twTrack(kind, q); if (!n) twTrack(kind + '0', q); }, 1500);
+// searches: only the words someone settled on. Typing «عفو» passes through «عف» and pausing doesn't count it: while the
+// next words start with (or are the start of) the last ones, they replace them. A search is counted when a different one
+// starts or the visitor leaves the page ('ssearch': the library search, 'search': the tweets).
+const twSq = {};
+function twTrackSearch(q, n, kind = 'search') {
+  q = q.trim().replace(/\s+/g, ' ');
+  const p = twSq[kind];
+  if (q.length < 3) return;   // too short to mean anything; a search being erased keeps its last full words
+  if (p && (q.startsWith(p.q) || p.q.startsWith(q))) { twSq[kind] = { q, n }; return; }
+  twSearchDone(kind);
+  twSq[kind] = { q, n };
+}
+function twSearchDone(kind) {
+  const p = twSq[kind]; if (!p) return; delete twSq[kind];
+  if (p.q.length < 3 || /^ال.?$/.test(p.q)) return;
+  twTrack(kind, p.q); if (!p.n) twTrack(kind + '0', p.q);
 }
 // listening and watching: each lesson counts once per page load when it starts and when it is heard to the end
 const twOnce = new Set();
