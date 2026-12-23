@@ -111,6 +111,7 @@ async function api(req, env, url) {
   }
   if (p === '/api/approved' && req.method === 'GET') return json(await approved(env));
   if (p === '/api/stats' && req.method === 'GET') return stats(env, url);
+  if (p === '/api/catalog' && req.method === 'GET') return catalog(env);
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
   if (p === '/api/fetch' && (req.method === 'POST' || req.method === 'GET')) return fetchTweets(env, req.method === 'POST');
   return json({ error: 'not found' }, 404);
@@ -138,6 +139,15 @@ async function repoJson(env, path) {
   const r = await fetch(base + path, { cf: { cacheTtl: 300, cacheEverything: true } });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
+}
+
+// the site's catalog (names of books, sections and lessons) for الإحصاءات, passed through untouched: parsing 4 MB here
+// would cost more CPU than a free Worker gets, and the browser reading it from GitHub itself can be blocked
+async function catalog(env) {
+  const base = env.TWEETS_BASE || `https://raw.githubusercontent.com/${env.REPO}/main/`;
+  const r = await fetch(base + 'data/catalog.json', { cf: { cacheTtl: 3600, cacheEverything: true } });
+  if (!r.ok) return json({ error: `catalog: ${r.status}` }, 502);
+  return secure(new Response(r.body, { headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
 }
 
 // every approved tweet, oldest first, with the final wording
@@ -245,7 +255,7 @@ async function stats(env, url) {
 
 // ---- responses -----------------------------------------------------------------------------
 function secure(res) {
-  res.headers.set('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.headers.set('X-Content-Type-Options', 'nosniff');
   res.headers.set('Referrer-Policy', 'same-origin');   // no-referrer made browsers send Origin: null on the page's own POSTs
   res.headers.set('Cache-Control', 'no-store');
