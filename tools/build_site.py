@@ -307,7 +307,7 @@ if TWD['tweets']:
                 + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div></div></article>')
     tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
                        for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
-    byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'
+    byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'
     feat = [t for t in TWD['tweets'] if t[4]]
     cr = [('الرئيسية', ''), ('التغريدات', 'tweets/')]
     page('tweets/', 'تغريدات الشيخ', f'فائدة كل يوم من تغريدات {SHEIKH} على منصة X، مع {N(len(TWD["tweets"]))} تغريدة مرتبة حسب الموضوع والسنة، وبحث فيها.',

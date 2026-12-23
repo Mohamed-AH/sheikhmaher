@@ -724,7 +724,7 @@ function twHead(active, title, sub) {
   return `<div class="page-head tw-head"><div class="wrap">
     <div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span>${active === 'home' ? '<span>التغريدات</span>' : `<a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${esc(title)}</span>`}</div>
     <h1 class="kufi">${esc(title)}</h1>
-    <p class="byline sheikh">${sub || `من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة X · <span class="num">${N(TW.tweets.length)}</span> تغريدة`}</p>
+    <p class="byline sheikh">${sub || `من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">${N(TW.tweets.length)}</span> تغريدة`}</p>
     <nav class="tw-tabs" aria-label="عرض التغريدات">${tab('tweets', 'فائدة اليوم', active === 'home')}${tab('tw-' + (TW.topics[0]?.key || ''), 'حسب الموضوع', active === 'topic')}${tab('tw-time', 'على مرّ السنين', active === 'time')}</nav>
     <div class="tw-search"><input class="filter" id="twSQ" type="search" placeholder="ابحث في كل التغريدات، مثل: صيام عاشوراء" aria-label="ابحث في كل التغريدات" value="${esc(twS.q)}" autocomplete="off">
       <select class="filter tw-sel" id="twST" aria-label="الموضوع"><option value="">كل الموضوعات</option>${TW.topics.map(x => `<option value="${esc(x.key)}"${x.key === twS.t ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>

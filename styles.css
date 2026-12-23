@@ -54,7 +54,7 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 .num { font-variant-numeric: tabular-nums; }
 
 /* top bar */
-.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--surface); background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; gap: 16px; padding-block: 10px; }
 .logo { display: flex; align-items: center; gap: 10px; font-family: var(--f-display); font-size: 1.15rem; white-space: nowrap; }
 .logo-mark { width: 34px; height: 34px; flex: none; }
@@ -129,8 +129,8 @@ section.block { padding-block: 40px 8px; }
 @media (max-width: 400px) { .series-list { grid-template-columns: 1fr; } }
 .book { display: grid; grid-template-columns: 44px 1fr; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); align-items: start; }
 .book:hover { border-color: var(--brand); }
-.spine { width: 44px; height: 58px; border-radius: 4px 8px 8px 4px; background: var(--brand); background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 70%, #000) 0 6px, var(--brand) 6px); position: relative; display: grid; place-items: center; color: var(--surface); font-family: var(--f-display); font-size: .8rem; }
-.spine.alt { background: var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000) 0 6px, var(--accent) 6px); }
+.spine { width: 44px; height: 58px; border-radius: 4px 8px 8px 4px; background: var(--brand); position: relative; display: grid; place-items: center; color: var(--surface); font-family: var(--f-display); font-size: .8rem; }
+.spine.alt { background: var(--accent); }
 .book h3 { font-family: var(--f-book); font-size: 1.18rem; font-weight: 700; line-height: 1.45; }
 .book .meta { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--muted); font-size: .82rem; margin-top: 6px; }
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); font-size: .78rem; color: var(--muted); }
@@ -303,7 +303,7 @@ footer.site a, .lede a, .empty-note a, .page-head p a, .block p a { text-decorat
 .lesson.nofile .sub { font-style: normal; }
 
 /* texts explained more than once */
-.spine.stack { background: var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000) 0 6px, var(--accent) 6px); box-shadow: 4px -4px 0 -1px var(--surface), 4px -4px 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 8px -8px 0 -1px var(--surface), 8px -8px 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+.spine.stack { background: var(--accent); box-shadow: 4px -4px 0 -1px var(--surface), 4px -4px 0 0 var(--line), 8px -8px 0 -1px var(--surface), 8px -8px 0 0 var(--line); }
 .book .by, .page-head .byline { color: var(--muted); font-size: .85rem; margin-top: 2px; }
 .page-head .byline { font-size: .95rem; margin: 4px 0 0; }
 .exps { display: grid; gap: 10px; }
@@ -446,7 +446,8 @@ body.has-player .toast { bottom: 126px; }
 
 /* tweets: the Sheikh's posts from X (data/tweets.json, built by tools/tweets_publish.py) */
 .tw-head { background: radial-gradient(900px 320px at 90% -20%, var(--accent-soft), transparent 60%), var(--surface); }
-.tw-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tw-tabs { display: flex; gap: 6px; margin-top: 16px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tw-tabs::-webkit-scrollbar { display: none; }
 .tw-tabs a { flex: none; padding: 10px 16px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: .95rem; }
 .tw-tabs a:hover { color: var(--brand); }
 .tw-tabs a[aria-current="page"] { color: var(--brand); border-bottom-color: var(--brand); font-weight: 500; }
@@ -510,7 +511,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 .tweets.one { columns: 1; max-width: 720px; }
 .tweet { break-inside: avoid; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px 14px; box-shadow: var(--shadow); position: relative; }
 .tweet::before { content: "”"; position: absolute; inset-inline-start: 14px; top: -6px; font-family: var(--f-book); font-size: 3.4rem; line-height: 1; color: var(--accent); opacity: .35; }
-.tweet.feat { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
 .tw-text { font-family: var(--f-book); font-size: 1.22rem; line-height: 1.95; margin: 6px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tw-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .tw-date { display: flex; flex-direction: column; font-size: .85rem; color: var(--brand); line-height: 1.4; }
@@ -521,3 +522,11 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 .tw-topic:hover { color: var(--brand); }
 .tw-acts { display: flex; gap: 6px; margin-inline-start: auto; }
 @media (max-width: 600px) { .tw-text { font-size: 1.12rem; } .tweet { padding: 18px 16px 12px; } .tw-sel { flex: 1 1 40%; } .tw-daily { padding: 22px 18px 14px; } }
+
+/* colour blends only where the browser supports them (Safari 16.2+), so older iPhones keep the solid fallbacks */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .spine { background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 70%, #000) 0 6px, var(--brand) 6px); }
+  .spine.alt { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000) 0 6px, var(--accent) 6px); }
+  .spine.stack { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000) 0 6px, var(--accent) 6px); box-shadow: 4px -4px 0 -1px var(--surface), 4px -4px 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 8px -8px 0 -1px var(--surface), 8px -8px 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+  .tweet.feat { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+}
