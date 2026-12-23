@@ -60,7 +60,7 @@ with no cookies, IP addresses or identifiers. Rows older than 400 days are dropp
 The site sends them to `STATS_URL` (default `https://review.sheikhmaheralqahtani.com/e`, set in `tools/build_site.py`;
 `STATS_URL=` empty turns it off). Each visit costs one Worker request and up to 40 D1 row writes (usually under 15), so the
 free plan's 100,000 row writes a day cover about 7,000 visits a day. The report reads the names of books and lessons from
-`data/catalog.json` on GitHub in the browser, and the words of tweets through the Worker.
+`data/catalog.json` on GitHub through the Worker (`/api/catalog`, passed on as is), and the words of tweets the same way.
 Tabs: overview (visits, sources, top pages), lessons (books and lessons listened to, finished and downloaded, videos,
 the 24-hour channel), tweets, and search (library and tweets, with the searches that found nothing).
 

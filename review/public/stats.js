@@ -1,5 +1,5 @@
 // The report on how the whole site does: anonymous counts the site sends to /e (see collect in worker.js).
-// Names of books, sections and lessons come from the site's catalog on GitHub, read only when a tab needs them.
+// Names of books, sections and lessons come from the site's catalog (through /api/catalog), read only when a tab needs them.
 const T = {
   ar: { h1: 'إحصاءات الموقع', sub: 'كيف يستعمل الزوار موقع الشيخ: الصفحات والدروس والتغريدات والبحث. أرقام مجهّلة، بلا ملفات تعريف ولا هويات.', back: 'المراجعة', lang: 'English',
     tabs: [['all', 'نظرة عامة'], ['lessons', 'الدروس'], ['tweets', 'التغريدات'], ['search', 'البحث']],
@@ -45,7 +45,7 @@ const T = {
       p_home: 'Home page', p_start: 'Start here', p_library: 'Library', p_search: 'Search', p_mine: 'My follow-ups', tw: 'Tweets', lesson: 'Lesson', book: 'Book' } },
 };
 const SITE = 'https://sheikhmaheralqahtani.com/';
-const CATALOG = 'https://raw.githubusercontent.com/Mohamed-AH/sheikhmaher/main/data/catalog.json';
+const CATALOG = '/api/catalog';   // the Worker passes on data/catalog.json from GitHub
 const TOPICS = { aqeedah: ['العقيدة والتوحيد', 'Creed'], hadith: ['السنة والحديث', 'Sunnah and hadith'], fiqh: ['الفقه والأحكام', 'Fiqh'], quran: ['القرآن والتفسير', "Qur'an"], manhaj: ['المنهج والردود', 'Methodology'],
   rulers: ['ولاة الأمر والوطن', 'Rulers and country'], raqaiq: ['الرقائق والتزكية', 'Heart softeners'], akhlaq: ['الأخلاق والآداب', 'Manners'], seasons: ['رمضان والمناسبات', 'Ramadan and seasons'], lessons: ['دروس ومحاضرات', 'Lessons'] };
 let lang = 'ar'; try { lang = localStorage.getItem('smt-lang') || 'ar'; } catch (e) { }
@@ -70,7 +70,7 @@ const tweetRow = id => link(`${SITE}tweet/${id}/`, data.text[id] || id, 'tw');
 // ---- names from the catalog ----
 function loadCatalog() {
   if (catState) return; catState = 'loading';
-  fetch(CATALOG).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  fetch(CATALOG, { credentials: 'same-origin' }).then(r => { if (r.status === 401) { location.href = '/login'; throw 0; } if (!r.ok) throw 0; return r.json(); }).then(d => {
     const books = {}, secs = {}, texts = {}, lessons = {};
     for (const [id, c] of Object.entries(d.cats || {})) { books[id] = c.t; for (const l of c.l || []) lessons[l[0]] = [l[1], 'c-' + id]; }
     for (const s of d.sections || []) { secs[s.key] = s.t; for (const l of s.l || []) lessons[l[0]] = [l[1], 's-' + s.key]; }
