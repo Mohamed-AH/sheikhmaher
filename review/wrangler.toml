@@ -9,12 +9,12 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
 
-# Decisions (approve / edit / skip). Create once: npx wrangler d1 create sheikhmaher-tweet-review
-# then paste the database_id it prints below and run: npx wrangler d1 execute sheikhmaher-tweet-review --remote --file schema.sql
+# Decisions, sign-in lockout and site counts. The id is this project's database (not a secret); a fresh copy elsewhere
+# would create its own with: npx wrangler d1 create sheikhmaher-tweet-review, then run schema.sql on it
 [[d1_databases]]
 binding = "DB"
 database_name = "sheikhmaher-tweet-review"
-database_id = "PASTE-DATABASE-ID-HERE"
+database_id = "d9f4d5af-349d-4372-9e76-d8f352f73d13"
 
 [vars]
 REPO = "Mohamed-AH/sheikhmaher"   # where tweets/collected/*.json are read from, on branch main
