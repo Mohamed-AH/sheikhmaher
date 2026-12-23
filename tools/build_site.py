@@ -11,7 +11,7 @@ Usage:
   GSC_VERIFICATION (env)  Google Search Console HTML-tag verification token (home page only)
 """
 import argparse, html, json, os, re, shutil
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', default='_site')
@@ -62,6 +62,9 @@ from tweets_publish import build as build_tweets
 TWD = build_tweets()
 TW_JSON = json.dumps(TWD, ensure_ascii=False, separators=(',', ':'))
 TW_PATH = 'data/tw.' + hashlib.sha256(TW_JSON.encode()).hexdigest()[:10] + '.json'
+# the featured tweets alone, so «فائدة اليوم» shows without downloading all of them; the full file loads for topics, years and search
+TWF_JSON = json.dumps({**TWD, 'total': len(TWD['tweets']), 'tweets': [t for t in TWD['tweets'] if t[4]]}, ensure_ascii=False, separators=(',', ':'))
+TWF_PATH = 'data/twf.' + hashlib.sha256(TWF_JSON.encode()).hexdigest()[:10] + '.json'
 C = {int(k): v for k, v in cat['cats'].items()}
 S = cat['sections']
 SEC = {s['key']: s for s in S}
@@ -105,6 +108,7 @@ def chain(i):
 
 tpl = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
 head_end = tpl.index('</head>')
+if TWD['tweets']: tpl = tpl.replace(' data-nav="tweets" hidden', ' data-nav="tweets"')  # the menu links show once tweets are published
 main_re = re.compile(r'<main id="app"[^>]*>.*?</main>', re.S)
 
 CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://www.youtube.com; "
@@ -113,7 +117,7 @@ CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.
        "img-src 'self' data: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
        "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'")
 
-def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
+def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website'):
     url = SITE + path if SITE else ''
     full_title = f'{title} | {SITE_NAME}' if title else SITE_NAME
     ld = []
@@ -127,6 +131,7 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
         '<meta name="referrer" content="strict-origin-when-cross-origin">',
         f'<meta name="catalog" content="{CAT_PATH}">',
         f'<meta name="tweets" content="{TW_PATH}">',
+        f'<meta name="tweets-first" content="{TWF_PATH}">',
         f'<link rel="preload" href="{CAT_PATH}" as="fetch" crossorigin="anonymous">',
     ]
     if noindex: head.append('<meta name="robots" content="noindex">')
@@ -134,7 +139,7 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None):
     if path == '': head.append(f'<meta name="yandex-verification" content="{YANDEX}">')
     if url: head.append(f'<link rel="canonical" href="{e(url)}">')
     head += [
-        '<meta property="og:type" content="website">', '<meta property="og:locale" content="ar_AR">',
+        f'<meta property="og:type" content="{og_type}">', '<meta property="og:locale" content="ar_AR">',
         f'<meta property="og:site_name" content="{e(SITE_NAME)}">', f'<meta property="og:title" content="{e(title or SITE_NAME)}">',
         f'<meta property="og:description" content="{e(desc)}">', '<meta name="twitter:card" content="summary_large_image">',
     ]
@@ -205,6 +210,7 @@ shutil.copy(os.path.join(ROOT, 'icons', 'apple-touch-icon.png'), OUT)
 shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json', 'tweets.json'))
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
 open(os.path.join(OUT, TW_PATH), 'w', encoding='utf-8').write(TW_JSON)
+open(os.path.join(OUT, TWF_PATH), 'w', encoding='utf-8').write(TWF_JSON)
 
 total = sum(s['n'] for s in S)
 home_desc = f'{SHEIKH}: شروح المتون والمحاضرات والخطب المنشورة في موقع معرفة السنن والآثار، مرتبة حسب الكتب والأبواب. {cnt(total, "item")}.'
@@ -300,11 +306,20 @@ for i, c in C.items():
 if TWD['tweets']:
     TOPICS = TWD['topics']
     TITLE = {x['key']: x['t'] for x in TOPICS}
-    def tweet_html(t):
+    GMONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+    X_URL = 'https://x.com/MAAHERALQAHTANY'
+    def gdate(iso):  # the Gregorian date in Makkah time; the app adds the Hijri date beside it
+        d = datetime.fromisoformat(iso.replace('Z', '+00:00')) + timedelta(hours=3)
+        return f'{N(d.day).replace("٬", "")} {GMONTHS[d.month - 1]} {str(d.year).translate(AR)}'
+    ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'
+    ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>'
+    def tweet_html(t, acts=True):
         tid, date, text, tps = t[0], t[1], t[2], t[3]
-        return (f'<article class="tweet"><p class="tw-text" dir="auto">{e(text)}</p><div class="tw-foot"><a class="tw-date" href="tweet/{e(tid)}/">'
-                f'<span class="g">{e(date[:10])}</span></a><div class="tw-topics">'
-                + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div></div></article>')
+        return (f'<article class="tweet{" feat" if t[4] else ""}"><p class="tw-text" dir="auto">{e(text)}</p><div class="tw-foot">'
+                f'<a class="tw-date" href="tweet/{e(tid)}/" data-twd="{e(date)}"><span class="g">{gdate(date)}</span></a><div class="tw-topics">'
+                + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div>'
+                + (f'<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="{e(tid)}" aria-label="نسخ التغريدة" title="نسخ">{ICON_COPY}</button>'
+                f'<button class="icon-btn" type="button" data-twshare="{e(tid)}" aria-label="مشاركة التغريدة" title="مشاركة">{ICON_SHARE}</button></div>' if acts else '') + '</div></article>')
     tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
                        for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
     byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'
@@ -327,13 +342,58 @@ if TWD['tweets']:
              '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in ts[:60]) + '</div></div>', crumbs=crx)
         sitemap.append((path, .6))
 
+    # one page per tweet: what a shared link opens and what search engines index. Short tweets that aren't
+    # featured get a page too, so their links work, but stay out of the index and the sitemap.
+    ALL = TWD['tweets']  # newest first
+    FEAT_IN = {x['key']: [t for t in ALL if t[4] and x['key'] in t[3]] for x in TOPICS}
+    def snippet(text, n):
+        text = ' '.join(text.split())
+        if len(text) <= n: return text
+        cut = text[:n].rsplit(' ', 1)[0]
+        return (cut or text[:n]) + '…'
+    def related(t):
+        if not t[3] or t[3][0] not in FEAT_IN: return []
+        c = [x for x in FEAT_IN[t[3][0]] if x[0] != t[0]]
+        i = next((j for j, x in enumerate(c) if x[1] <= t[1]), len(c))
+        st = max(0, min(i - 2, len(c) - 4))
+        return c[st:st + 4]
+    indexed = 0
+    for i, t in enumerate(ALL):
+        tid, date, text, tps, f = t[0], t[1], t[2], t[3], t[4]
+        path = f'tweet/{tid}/'
+        top = tps[0] if tps and tps[0] in TITLE else None
+        crw = cr + ([(TITLE[top], f'tweets/{top}/')] if top else []) + [('تغريدة', path)]
+        flat = ' '.join(text.split())
+        keep = bool(f) or len(flat) >= 80
+        newer, older = (ALL[i - 1] if i > 0 else None), (ALL[i + 1] if i + 1 < len(ALL) else None)
+        rel = related(t)
+        pn = ('<nav class="tw-pn" aria-label="تغريدات أخرى">'
+              + (f'<a rel="next" href="tweet/{e(newer[0])}/"><small>تغريدة أحدث</small><span dir="auto">{e(snippet(newer[2], 70))}</span></a>' if newer else '<span></span>')
+              + (f'<a rel="prev" href="tweet/{e(older[0])}/"><small>تغريدة أقدم</small><span dir="auto">{e(snippet(older[2], 70))}</span></a>' if older else '<span></span>')
+              + '</nav>')
+        body = (f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(crw)}<h1 class="kufi">{"تغريدة للشيخ في " + e(TITLE[top]) if top else "تغريدة للشيخ"}</h1></div></div>'
+                f'<div class="wrap tw-body"><div class="tweets one">{tweet_html(t)}</div>'
+                f'<p class="tw-src"><a href="{X_URL}/status/{e(tid)}" target="_blank" rel="noopener">عرض التغريدة على منصة <bdi>X</bdi> ↗</a></p>{pn}'
+                + (f'<h2 class="tw-sub">من {e(TITLE[top])} أيضاً</h2><div class="tweets">' + ''.join(tweet_html(x, False) for x in rel) + '</div>' if rel else '')
+                + '<p style="margin-top:18px"><a class="btn" href="tweets/">فائدة اليوم وكل التغريدات</a></p></div>')
+        ld = {'@context': 'https://schema.org', '@type': 'SocialMediaPosting', 'headline': snippet(flat, 100), 'articleBody': text,
+              'datePublished': date, 'inLanguage': 'ar', 'url': SITE + path if SITE else None, 'sameAs': f'{X_URL}/status/{tid}',
+              'author': {'@type': 'Person', 'name': 'ماهر بن ظافر القحطاني', 'url': X_URL},
+              'about': [TITLE[k] for k in tps if k in TITLE] or None}
+        ld = {k: v for k, v in ld.items() if v is not None}
+        page(path, snippet(flat, 60), snippet(flat, 155), body, crumbs=crw, noindex=not keep, extra_ld=ld, og_type='article')
+        if keep:
+            indexed += 1
+            sitemap.append((path, .5 if f else .4, date[:10]))
+    print(f'tweet pages: {len(ALL)}, indexed {indexed}')
+
 # 404: same shell; the app routes it client-side, and unknown paths show its "not found" view
 page('404.html', 'الصفحة غير موجودة', 'الصفحة غير موجودة.', '<div class="wrap"><div class="empty-note">الصفحة غير موجودة. <a href="">العودة للرئيسية</a></div></div>', noindex=True)
 
 today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
 if SITE:
     xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    for p, pr in sitemap: xml.append(f'<url><loc>{e(SITE + p)}</loc><lastmod>{today}</lastmod><priority>{pr}</priority></url>')
+    for p, pr, *lm in sitemap: xml.append(f'<url><loc>{e(SITE + p)}</loc><lastmod>{lm[0] if lm else today}</lastmod><priority>{pr}</priority></url>')
     xml.append('</urlset>')
     open(os.path.join(OUT, 'sitemap.xml'), 'w').write('\n'.join(xml))
 open(os.path.join(OUT, 'robots.txt'), 'w').write('User-agent: *\nAllow: /\nDisallow: ' + BASE + 'search/\nDisallow: ' + BASE + 'mine/\n' + (f'Sitemap: {SITE}sitemap.xml\n' if SITE else ''))
@@ -347,6 +407,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
 /data/catalog.json
   Cache-Control: public, max-age=0, must-revalidate
 /data/tw.*
+  Cache-Control: public, max-age=31536000, immutable
+/data/twf.*
   Cache-Control: public, max-age=31536000, immutable
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable

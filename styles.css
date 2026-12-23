@@ -274,13 +274,14 @@ body.no-scroll { overflow: hidden; }
 @media (max-width: 760px) {
   .burger { display: inline-flex; }
   .top .wrap { gap: 10px; }
-  .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; inset: auto 0 0 0; z-index: 26;
+  .bottom-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset: auto 0 0 0; z-index: 26;
     background: var(--surface); border-top: 1px solid var(--line);
     padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 4px) max(8px, env(safe-area-inset-left, 0px)); }
   .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; font-size: .7rem; color: var(--muted); border-radius: 10px; }
   .bottom-nav svg { width: 22px; height: 22px; }
+  .bottom-nav a[hidden] { display: none; }
   .bottom-nav a[aria-current="page"] { color: var(--brand); }
-  .bottom-nav a[aria-current="page"] svg { background: var(--brand-soft); border-radius: 999px; padding: 2px 12px; width: 46px; box-sizing: content-box; height: 22px; margin-block: -2px; }
+  .bottom-nav a[aria-current="page"] svg { background: var(--brand-soft); border-radius: 999px; padding: 2px 10px; width: 40px; box-sizing: content-box; height: 22px; margin-block: -2px; }
   .player { bottom: calc(58px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
   body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   body.has-player { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
@@ -509,6 +510,14 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 /* tweet card */
 .tweets { columns: 2 380px; column-gap: 18px; }
 .tweets.one { columns: 1; max-width: 720px; }
+.tw-src { margin: 4px 0 0; font-size: .9rem; }
+.tw-src a { color: var(--brand); }
+.tw-pn { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0 6px; }
+.tw-pn a { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); min-width: 0; }
+.tw-pn a:hover { border-color: var(--brand); }
+.tw-pn a[rel="prev"] { text-align: left; }
+.tw-pn small { color: var(--brand); font-size: .8rem; }
+.tw-pn span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: .92rem; line-height: 1.6; }
 .tweet { break-inside: avoid; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px 14px; box-shadow: var(--shadow); position: relative; }
 .tweet::before { content: "”"; position: absolute; inset-inline-start: 14px; top: -6px; font-family: var(--f-book); font-size: 3.4rem; line-height: 1; color: var(--accent); opacity: .35; }
 

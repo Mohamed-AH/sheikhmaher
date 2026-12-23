@@ -671,7 +671,9 @@ const notFound = () => `<div class="wrap"><div class="empty-note">الصفحة �
 
 // ---------- the Sheikh's tweets: built by tools/tweets_publish.py (option A: all worth keeping, minus what he hides) ----------
 // views: «فائدة اليوم» (#tweets), a topic (#tw-<key>), the years (#tw-time), one tweet (#tweet-<id>); search works on all of them
-let TW = null, twLoading = null;
+let TW = null;
+const twLoads = {};
+let twPending = false, twSilent = false;          // a view is waiting for data / redraw it without moving the page
 const twF = { y: '', m: '', q: '', sort: 'new', topic: null };  // filters on a topic page
 const twS = { q: '', t: '', y: '', f: false };                    // the search box
 let twYear = null;
@@ -679,21 +681,45 @@ const HP = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: '
 const GD = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
 const hparts = d => { const p = {}; HP.formatToParts(d).forEach(x => p[x.type] = x.value); return [Number(p.year), Number(p.month), Number(p.day)]; };
 const twStem = w => { w = norm(w); for (const p of ['وال', 'فال', 'بال', 'كال', 'لل', 'ال']) if (w.startsWith(p) && w.length - p.length >= 2) return w.slice(p.length); return /^[وفبل]/.test(w) && w.length > 3 ? w.slice(1) : w; };
-function loadTweets() {
-  if (TW || twLoading) return twLoading;
-  const src = document.querySelector('meta[name="tweets"]')?.content || 'data/tweets.json';
-  twLoading = fetch(src).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(d => {
-    const topics = Array.isArray(d.topics) ? d.topics : [];
-    const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(([id, date, text, tp, f, dl]) => {
-      const dt = new Date(date), [hy, hm, hd] = hparts(dt);
-      return { id: String(id), date, text: String(text), topics: Array.isArray(tp) ? tp : [], f: !!f, daily: !!dl, hy, hm, hd, h: `${hy}-${hm}-${hd}`, g: GD.format(dt), nt: norm(text) };
-    });
-    const byTopic = {}; for (const t of tweets) for (const k of t.topics) (byTopic[k] ||= []).push(t);
-    TW = { topics: topics.filter(x => byTopic[x.key]), tweets, byTopic, ids: new Map(tweets.map(t => [t.id, t])), benefit: tweets.filter(t => t.daily).sort((a, b) => a.id.localeCompare(b.id)) };
-    if (/^(tweets|tw-|tweet-)/.test(current())) route();
+// the site ships two files: the featured tweets (enough for «فائدة اليوم» and a shared tweet) and all of them
+// (topics, years and search). The small one loads first; the big one only when a view needs it.
+function twParse(d, full) {
+  const topics = Array.isArray(d.topics) ? d.topics : [];
+  const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(([id, date, text, tp, f, dl]) => {
+    const dt = new Date(date), [hy, hm, hd] = hparts(dt);
+    return { id: String(id), date, text: String(text), topics: Array.isArray(tp) ? tp : [], f: !!f, daily: !!dl, hy, hm, hd, h: `${hy}-${hm}-${hd}`, g: GD.format(dt), nt: norm(text) };
   });
-  return twLoading;
+  const byTopic = {}; for (const t of tweets) for (const k of t.topics) (byTopic[k] ||= []).push(t);
+  return { full, total: Number(d.total) || tweets.length, topics: topics.filter(x => byTopic[x.key]), tweets, byTopic,
+    ids: new Map(tweets.map(t => [t.id, t])), pos: new Map(tweets.map((t, i) => [t.id, i])), benefit: tweets.filter(t => t.daily).sort((a, b) => a.id.localeCompare(b.id)) };
 }
+function loadTweets(full = false) {
+  if (TW && (TW.full || !full)) return Promise.resolve();
+  const first = document.querySelector('meta[name="tweets-first"]')?.content;
+  const all = document.querySelector('meta[name="tweets"]')?.content || 'data/tweets.json';
+  const src = full || !first ? all : first, isFull = src === all;
+  return twLoads[src] ||= fetch(src).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(d => {
+    if (!TW || (isFull && !TW.full)) TW = twParse(d, isFull);
+    twAfter();
+  });
+}
+// once data arrives, draw the view that was waiting for it, in place
+function twAfter() {
+  if (!twPending || !/^(tweets|tw-|tweet-)/.test(current())) return;
+  twPending = false;
+  if ($('#twBody') && twSearching() && TW.full) { twRefresh(); return; }
+  const y = window.scrollY; twSilent = true; route(); window.scrollTo(0, y);
+}
+// a view that needs data it doesn't have: keep a page the server already drew, otherwise show a placeholder
+function twWait(full) { twPending = true; loadTweets(full); return !routed && app.dataset.prerendered ? null : twLoadingView(); }
+// pages drawn by the server carry Gregorian dates; add the Hijri date the app shows everywhere else
+function twEnhance(root) {
+  root.querySelectorAll('a.tw-date[data-twd]').forEach(a => {
+    const dt = new Date(a.dataset.twd); if (isNaN(dt)) return;
+    const [y, m, d] = hparts(dt); a.innerHTML = `<span>${hdate(`${y}-${m}-${d}`)}</span><span class="g">${esc(GD.format(dt))}</span>`; a.removeAttribute('data-twd');
+  });
+}
+const twSnip = (text, n) => { text = text.split(/\s+/).join(' ').trim(); if (text.length <= n) return text; const c = text.slice(0, n), i = c.lastIndexOf(' '); return (i > 0 ? c.slice(0, i) : c) + '…'; };
 const twTopic = k => TW && TW.topics.find(x => x.key === k);
 const twLink = t => (PATH_MODE ? location.origin : location.href.split('#')[0]) + L('tweet-' + t.id);
 const todayH = () => hparts(new Date());
@@ -724,7 +750,7 @@ function twHead(active, title, sub) {
   return `<div class="page-head tw-head"><div class="wrap">
     <div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span>${active === 'home' ? '<span>التغريدات</span>' : `<a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${esc(title)}</span>`}</div>
     <h1 class="kufi">${esc(title)}</h1>
-    <p class="byline sheikh">${sub || `من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">${N(TW.tweets.length)}</span> تغريدة`}</p>
+    <p class="byline sheikh">${sub || `من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">${N(TW.total)}</span> تغريدة`}</p>
     <nav class="tw-tabs" aria-label="عرض التغريدات">${tab('tweets', 'فائدة اليوم', active === 'home')}${tab('tw-' + (TW.topics[0]?.key || ''), 'حسب الموضوع', active === 'topic')}${tab('tw-time', 'على مرّ السنين', active === 'time')}</nav>
     <div class="tw-search"><input class="filter" id="twSQ" type="search" placeholder="ابحث في كل التغريدات، مثل: صيام عاشوراء" aria-label="ابحث في كل التغريدات" value="${esc(twS.q)}" autocomplete="off">
       <select class="filter tw-sel" id="twST" aria-label="الموضوع"><option value="">كل الموضوعات</option>${TW.topics.map(x => `<option value="${esc(x.key)}"${x.key === twS.t ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>
@@ -735,6 +761,7 @@ const twLoadingView = () => `<div class="page-head"><div class="wrap"><h1 class=
 const twEmpty = () => `<div class="page-head"><div class="wrap"><h1 class="kufi">تغريدات الشيخ</h1></div></div><div class="wrap"><div class="empty-note">لم تُنشر تغريدات بعد.</div></div>`;
 // search results replace the page body while there's a query, and the view comes back when it's cleared
 function twSearchBody() {
+  if (!TW.full) { twPending = true; loadTweets(true); return '<div class="skeleton">جارٍ تحميل كل التغريدات للبحث…</div>'; }
   const terms = twS.q.trim().split(/\s+/).map(twStem).filter(w => w.length > 1);
   const v = TW.tweets.filter(t => (!twS.t || t.topics.includes(twS.t)) && (!twS.f || t.f) && terms.every(w => t.nt.includes(w)))
     .sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
@@ -744,7 +771,7 @@ const twSearching = () => !!(twS.q.trim() || twS.t || twS.f);
 function twBody(inner, kind) { return `<div class="wrap tw-body" id="twBody" data-kind="${kind}">${twSearching() ? twSearchBody() : inner}</div>`; }
 
 function viewTweetsHome() {
-  if (!TW) { loadTweets(); return twLoadingView(); }
+  if (!TW) return twWait(false);
   if (!TW.tweets.length) return twEmpty();
   const pool = TW.benefit.length ? TW.benefit : TW.tweets, day = dayNo(), daily = pool[day % pool.length];
   const [, hm, hd] = todayH(), next = hm % 12 + 1;
@@ -753,7 +780,8 @@ function viewTweetsHome() {
   const ss = season.length ? [season[day % season.length]] : [];
   const shelves = TW.topics.filter(x => x.key !== 'lessons').map(x => {
     const f = (TW.byTopic[x.key] || []).filter(t => t.f), k = f.length ? day % f.length : 0;
-    return [x, f.length > 2 ? [f[k], f[(k + 1) % f.length]] : f];
+    const l = f.length > 2 ? [f[k], f[(k + 1) % f.length], f[(k + 2) % f.length]] : f;
+    return [x, l.filter(t => t !== daily).slice(0, 2)];   // today's benefit isn't repeated on its shelf
   }).filter(([, l]) => l.length);
   const inner = `<section class="tw-hero">
       <article class="tw-daily"><div class="eyebrow">فائدة اليوم</div><blockquote dir="auto">${esc(daily.text)}</blockquote>
@@ -773,7 +801,7 @@ function twListFor(key) {
 }
 function twTopicList(key) { const v = twListFor(key); return `<p class="tw-count num" role="status">${N(v.length)} تغريدة</p>` + (v.length ? `<div class="tweets">${paged(v, t => tweetCard(t), 30)}</div>` : '<div class="empty-note">لا توجد تغريدات تطابق هذا الاختيار.</div>'); }
 function viewTweetsTopic(key) {
-  if (!TW) { loadTweets(); return twLoadingView(); }
+  if (!TW || !TW.full) return twWait(true);
   const tp = twTopic(key); if (!tp) return notFound();
   if (twF.topic !== key) Object.assign(twF, { y: '', m: '', q: '', topic: key });
   const base = TW.byTopic[key], years = [...new Set(base.map(t => t.hy))].sort((a, b) => b - a), feat = base.filter(t => t.f).slice(0, 10);
@@ -789,7 +817,7 @@ function viewTweetsTopic(key) {
   return twHead('topic', tp.t) + twBody(inner, 'topic');
 }
 function viewTweetsTime() {
-  if (!TW) { loadTweets(); return twLoadingView(); }
+  if (!TW || !TW.full) return twWait(true);
   if (!TW.tweets.length) return twEmpty();
   const years = [...new Set(TW.tweets.map(t => t.hy))].sort((a, b) => b - a);
   if (!years.includes(twYear)) twYear = years[0];
@@ -802,13 +830,26 @@ function viewTweetsTime() {
     </div></div>`;
   return twHead('time', 'على مرّ السنين', `تغريدات الشيخ مرتبة بالسنة والشهر الهجري، المختارة أولاً في كل شهر`) + twBody(inner, 'time');
 }
+function twRelated(t) {
+  const k = t.topics[0]; if (!k || !TW.byTopic[k]) return [];
+  const c = TW.byTopic[k].filter(x => x.f && x !== t);
+  let i = c.findIndex(x => x.date <= t.date); if (i < 0) i = c.length;
+  const st = Math.max(0, Math.min(i - 2, c.length - 4));
+  return c.slice(st, st + 4);
+}
 function viewTweet(id) {
-  if (!TW) { loadTweets(); return twLoadingView(); }
-  const t = TW.ids.get(id); if (!t) return notFound();
-  const more = t.topics[0] ? (TW.byTopic[t.topics[0]] || []).filter(x => x.f && x !== t).slice(0, 4) : [];
-  return `<div class="page-head tw-head"><div class="wrap"><div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span><a href="#tweets">التغريدات</a><span aria-hidden="true">/</span><span>${hdate(t.h)}</span></div>
-    <h1 class="kufi">تغريدة للشيخ</h1></div></div><div class="wrap tw-body"><div class="tweets one">${tweetCard(t)}</div>
-    ${more.length ? `<h2 class="tw-sub">من ${esc(twTopic(t.topics[0]).t)} أيضاً</h2><div class="tweets">${more.map(x => tweetCard(x)).join('')}</div>` : ''}
+  // a shared link opens a page the server drew in full, so it needs no download at all
+  if (!TW && !routed && app.dataset.prerendered) return null;
+  if (!TW) return twWait(false);
+  const t = TW.ids.get(id);
+  if (!t) return TW.full ? notFound() : twWait(true);
+  const k = t.topics[0] && twTopic(t.topics[0]) ? t.topics[0] : null, more = twRelated(t), p = TW.full ? TW.pos.get(t.id) : -1;
+  const newer = p > 0 ? TW.tweets[p - 1] : null, older = p >= 0 && p + 1 < TW.tweets.length ? TW.tweets[p + 1] : null;
+  const pn = TW.full ? `<nav class="tw-pn" aria-label="تغريدات أخرى">${newer ? `<a rel="next" href="#tweet-${esc(newer.id)}"><small>تغريدة أحدث</small><span dir="auto">${esc(twSnip(newer.text, 70))}</span></a>` : '<span></span>'}${older ? `<a rel="prev" href="#tweet-${esc(older.id)}"><small>تغريدة أقدم</small><span dir="auto">${esc(twSnip(older.text, 70))}</span></a>` : '<span></span>'}</nav>` : '';
+  return `<div class="page-head tw-head"><div class="wrap"><div class="crumbs"><a href="#">الرئيسية</a><span aria-hidden="true">/</span><a href="#tweets">التغريدات</a><span aria-hidden="true">/</span>${k ? `<a href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a><span aria-hidden="true">/</span>` : ''}</div>
+    <h1 class="kufi">${k ? `تغريدة للشيخ في ${esc(twTopic(k).t)}` : 'تغريدة للشيخ'}</h1></div></div><div class="wrap tw-body"><div class="tweets one">${tweetCard(t)}</div>
+    <p class="tw-src"><a href="https://x.com/MAAHERALQAHTANY/status/${esc(t.id)}" target="_blank" rel="noopener">عرض التغريدة على منصة <bdi>X</bdi> ↗</a></p>${pn}
+    ${more.length ? `<h2 class="tw-sub">من ${esc(twTopic(k).t)} أيضاً</h2><div class="tweets">${more.map(x => tweetCard(x)).join('')}</div>` : ''}
     <p style="margin-top:18px"><a class="btn" href="#tweets">فائدة اليوم وكل التغريدات</a></p></div>`;
 }
 function twRefresh() {
@@ -818,6 +859,7 @@ function twRefresh() {
   else { route(); return; }
   fixLinks(b);
 }
+document.addEventListener('focusin', e => { if (e.target.id === 'twSQ' || e.target.id === 'twST') loadTweets(true); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'twSQ') { twS.q = e.target.value; clearTimeout(window.__tws); window.__tws = setTimeout(() => { const had = $('#twBody')?.dataset.searching; twRefresh(); const i = $('#twSQ'); if (i && document.activeElement !== i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 200); return; }
@@ -831,9 +873,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('click', e => {
   const y = e.target.closest('button[data-twyear]'); if (y) { twYear = Number(y.dataset.twyear); route(); return; }
-  const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b || !TW) return;
-  const t = TW.ids.get(b.dataset.twcopy || b.dataset.twshare); if (!t) return;
-  const text = `${t.text}\n\n— فضيلة الشيخ ماهر بن ظافر القحطاني، ${hdate(t.h)}`, url = twLink(t);
+  const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b) return;
+  const id = b.dataset.twcopy || b.dataset.twshare, t = TW && TW.ids.get(id), card = b.closest('article');
+  const body = t ? t.text : card?.querySelector('.tw-text,blockquote')?.textContent || '', when = t ? hdate(t.h) : card?.querySelector('.tw-date span')?.textContent || '';
+  if (!body) return;
+  const text = `${body}\n\n— فضيلة الشيخ ماهر بن ظافر القحطاني${when ? '، ' + when : ''}`, url = twLink({ id });
   if (b.dataset.twshare && navigator.share) { navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text, url }).catch(() => { }); return; }
   navigator.clipboard.writeText(b.dataset.twshare ? url : text + '\n' + url).then(() => toast(b.dataset.twshare ? 'نُسخ رابط التغريدة' : 'نُسخت التغريدة')).catch(() => toast('تعذّر النسخ'));
 });
@@ -851,7 +895,7 @@ function route() {
   else if (h === 'tweets') { html = viewTweetsHome(); nav = 'tweets'; title = 'التغريدات'; }
   else if (h === 'tw-time') { html = viewTweetsTime(); nav = 'tweets'; title = 'التغريدات على مرّ السنين'; }
   else if (h.startsWith('tw-')) { html = viewTweetsTopic(h.slice(3)); nav = 'tweets'; title = twTopic(h.slice(3))?.t || 'التغريدات'; }
-  else if (h.startsWith('tweet-')) { html = viewTweet(h.slice(6)); nav = 'tweets'; title = 'تغريدة'; }
+  else if (h.startsWith('tweet-')) { html = viewTweet(h.slice(6)); nav = 'tweets'; const t = TW && TW.ids.get(h.slice(6)); title = t ? twSnip(t.text, 60) : (html === null ? document.title.split(' | ')[0] : 'تغريدة'); }
 
   else if (h === 'search') {
     if (PATH_MODE && !lastQuery) lastQuery = new URLSearchParams(location.search).get('q') || '';
@@ -864,13 +908,14 @@ function route() {
   if (!title) title = { start: 'ابدأ من هنا', library: 'المكتبة', mine: 'متابعتي' }[h] || '';
   document.title = (title ? title + ' | ' : '') + SITE_NAME;
   const dj = $('#dj-live');  // the 24-hour channel card: keep the one /rebroadcast/mini.js filled when the home page is drawn again
-  app.innerHTML = html;
+  const silent = twSilent; twSilent = false;
+  if (html !== null) app.innerHTML = html;   // null: keep the page the server drew until the data it needs arrives
   const djSlot = $('#dj-live'); if (dj && djSlot) djSlot.replaceWith(dj);
-  fixLinks(app);
+  fixLinks(app); twEnhance(app);
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   markPlaying();
   if (h === 'search') { const i = $('#q2'); i && (i.focus(), i.setSelectionRange(i.value.length, i.value.length)); }
-  else {
+  else if (!silent) {
     window.scrollTo(0, 0);
     // move screen-reader and keyboard focus to the new page's heading, except on first load
     if (routed) { const h1 = app.querySelector('h1'); if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); } }
@@ -1269,8 +1314,8 @@ function boot(data) {
   fixLinks(document);
   if (data.built) $('#built').textContent = 'آخر تحديث للفهرس: ' + new Date(data.built).toLocaleDateString('ar-SA-u-ca-islamic-umalqura', { year: 'numeric', month: 'long', day: 'numeric' });
   route();
-  // the tweets link shows once some tweets are published
-  loadTweets().then(() => document.querySelectorAll('[data-nav="tweets"]').forEach(a => a.hidden = !TW.tweets.length));
+  // the tweets links show once some tweets are published: the built site says so itself; the bare preview has to look
+  if (!document.querySelector('meta[name="tweets"]')) loadTweets().then(() => document.querySelectorAll('[data-nav="tweets"]').forEach(a => a.hidden = !TW.tweets.length));
   const last = store.get('last', null);
   if (last && playable(lessonIndex.get(last.id)?.l)) {
     const v = lessonIndex.get(last.id), sq = store.get('queue', null);
