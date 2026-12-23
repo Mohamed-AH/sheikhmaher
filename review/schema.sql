@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   year INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'skipped')),
   text TEXT,                    -- edited wording, or NULL to keep the tweet as written
+  topics TEXT,                  -- JSON array of topic keys the Sheikh chose, or NULL to keep the suggestion
   at TEXT NOT NULL              -- when the decision was made (UTC)
 );
 CREATE INDEX IF NOT EXISTS reviews_year ON reviews (year);

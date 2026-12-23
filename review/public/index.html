@@ -47,12 +47,13 @@ main{padding:18px 0 40px}
 .card.skipped{border-inline-start-color:var(--skip);opacity:.72}
 .meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mut);margin-bottom:8px;align-items:center}
 .tag{font-size:13px;padding:2px 9px;border-radius:20px;background:var(--skipBg);color:var(--ink)}
-.tag.ok{background:var(--okBg);color:var(--ok)}.tag.ed{background:var(--editBg);color:var(--edit)}
+.tag.ok{background:var(--okBg);color:var(--ok)}.tag.sens{background:light-dark(#fde3d8,#3a1f17);color:var(--acc)}.tag.ed{background:var(--editBg);color:var(--edit)}
 .txt{font-family:"Noto Naskh Arabic",serif;font-size:19px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .orig{margin-top:8px;font-size:14px;color:var(--mut)}
 .orig summary{cursor:pointer;min-height:32px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .acts .ap{background:var(--ok);border-color:var(--ok);color:#fff}
+.tp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}.tchip{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:2px 4px 2px 10px;border-radius:20px;background:var(--okBg);color:var(--ok)}.tchip.sug{background:var(--skipBg);color:var(--ink);border:1px dashed var(--line)}.tchip small{color:var(--mut);font-size:12px}.tchip .x{min-height:32px;min-width:32px;border:0;background:transparent;padding:0;font-size:18px;line-height:1;color:inherit}select.addt{min-height:36px;font-size:16px}
 .media{color:var(--acc);font-size:15px;margin-inline-end:10px}
 .acts a{color:var(--acc);margin-inline-start:auto;font-size:15px;padding:10px 4px}
 textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-family:"Noto Naskh Arabic",serif;font-size:18px;line-height:1.8}
@@ -80,6 +81,7 @@ footer .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 
 <div class="tools"><div class="wrap">
  <select id="year" aria-label="Year"></select>
+ <select id="topicF" aria-label="Topic"></select>
  <div class="chips" id="chips"></div>
  <input id="q" type="search" autocomplete="off">
  <select id="sort"></select>

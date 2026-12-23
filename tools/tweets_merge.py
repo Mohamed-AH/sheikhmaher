@@ -27,7 +27,7 @@ def clean(t):
         if u.get('url') and u.get('expanded_url'): text = text.replace(u['url'], u['expanded_url'])
     for m in ents.get('media') or []:
         if m.get('url'): text = text.replace(m['url'], '').strip()
-    kind = ('retweet' if t.get('isRetweet') or t.get('retweet') else 'quote' if t.get('isQuote')
+    kind = ('retweet' if t.get('isRetweet') or t.get('retweet') or text.startswith('RT @') else 'quote' if t.get('isQuote')
             else 'reply' if t.get('isReply') else 'original')
     media = [{'type': m.get('type', 'photo'), 'url': m.get('media_url_https', '')}
              for m in (t.get('extendedEntities') or {}).get('media') or [] if isinstance(m, dict)]

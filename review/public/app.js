@@ -2,35 +2,35 @@
 {
 
 const T={
- ar:{h1:"مراجعة تغريدات الشيخ ماهر القحطاني",sub:"اعتمد التغريدة أو عدّلها أو تخطَّها. المعتمدة فقط تُنشر في الموقع.",lang:"English",
-  pending:"بانتظار المراجعة",approved:"معتمدة",skipped:"متخطاة",all:"الكل",total:"الإجمالي",
-  q:"ابحث في النص…",newest:"الأحدث أولاً",oldest:"الأقدم أولاً",liked:"الأكثر تفاعلاً",rt:"إظهار إعادات التغريد",
-  approve:"اعتماد",edit:"تعديل",skip:"تخطٍّ",undo:"إرجاع",save:"حفظ التعديل",cancel:"إلغاء",view:"عرض على X",
+ ar:{h1:"مراجعة تغريدات الشيخ ماهر القحطاني",sub:"كل هذه التغريدات تظهر في الموقع. أخفِ ما لا تريده، وعدّل ما يحتاج، والحساسة تظهر أولاً.",lang:"English",
+  pending:"لم تُراجع",approved:"أُبقيت",skipped:"مخفية",all:"الكل",total:"الإجمالي",
+  q:"ابحث في النص…",newest:"الأحدث أولاً",oldest:"الأقدم أولاً",liked:"الأكثر تفاعلاً",sensFirst:"الحساسة أولاً",featFirst:"المختارة أولاً",feat:"مختارة",sens:"حساسة",rt:"إظهار إعادات التغريد",
+  approve:"إبقاء",edit:"تعديل",skip:"إخفاء",undo:"إرجاع",save:"حفظ التعديل",cancel:"إلغاء",view:"عرض على X",
   reply:"رد",retweet:"إعادة تغريد",quote:"اقتباس",edited:"معدّلة",origT:"النص الأصلي",
-  likes:"إعجاب",rts:"إعادة",pic:"صورة",
+  likes:"إعجاب",rts:"إعادة",pic:"صورة",topic:"الموضوع",allTopics:"كل الموضوعات",noTopic:"بلا موضوع",addTopic:"+ موضوع",rmTopic:"إزالة",sugTopic:"مقترح",
   loading:"جارٍ تحميل التغريدات…",err:"تعذّر تحميل التغريدات. حدّث الصفحة.",none:"لا توجد تغريدات هنا.",
   showing:(n,m)=>`عرض ${n} من ${m}`,more:"عرض المزيد",
-  exH:"تصدير المعتمدة للموقع",exP:n=>`${n} تغريدة معتمدة في هذه السنة، بالنص النهائي بعد التعديل. التنزيل يشمل كل السنوات.`,
+  exH:"تحديث الموقع",exP:n=>`أخفيت ${n} تغريدة في هذه السنة. اضغط الزر ليُحدَّث الموقع بما أخفيته وعدّلته.`,
   dlJson:"تنزيل JSON",dlCsv:"تنزيل CSV",cp:"نسخ JSON",copied:"تم النسخ.",saved:"تم التنزيل.",failed:"لم يكتمل. جرّب النسخ.",
   saveErr:"لم يُحفظ القرار. حاول مرة أخرى.",year:"السنة",out:"خروج",signedOut:"انتهت الجلسة. سجّل الدخول من جديد.",
-  pub:"إرسال المعتمدة إلى الموقع",pubQ:n=>`سيُنشر على موقع الشيخ ${n} تغريدة معتمدة من كل السنوات، ويحدَّث الموقع خلال دقائق. هل تريد المتابعة؟`,pubYes:"نعم، أرسلها",pubNo:"إلغاء",pubOk:n=>`أُرسلت ${n} تغريدة إلى الموقع.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات"},
- en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"Approve, edit or skip each tweet. Only approved tweets go to the site.",lang:"العربية",
-  pending:"Pending",approved:"Approved",skipped:"Skipped",all:"All",total:"Total",
-  q:"Search the text…",newest:"Newest first",oldest:"Oldest first",liked:"Most engagement",rt:"Show retweets",
-  approve:"Approve",edit:"Edit",skip:"Skip",undo:"Undo",save:"Save edit",cancel:"Cancel",view:"View on X",
+  pub:"تحديث الموقع",pubQ:()=>"سيُحدَّث موقع الشيخ خلال دقائق بما أخفيته وعدّلته في كل السنوات. هل تريد المتابعة؟",pubYes:"نعم، حدّث الموقع",pubNo:"إلغاء",pubOk:j=>`حُدّث الموقع: ${j.hidden} مخفية، ${j.edited||0} معدّلة.`,pubOff:"الإرسال إلى الموقع غير مفعّل بعد. استخدم التنزيل.",allYears:"كل السنوات"},
+ en:{h1:"Sheikh Maher Al-Qahtani tweet review",sub:"All these tweets show on the site. Hide what you don't want and edit what needs it; sensitive ones come first.",lang:"العربية",
+  pending:"Not checked",approved:"Kept",skipped:"Hidden",all:"All",total:"Total",
+  q:"Search the text…",newest:"Newest first",oldest:"Oldest first",liked:"Most engagement",sensFirst:"Sensitive first",featFirst:"Featured first",feat:"Featured",sens:"Sensitive",rt:"Show retweets",
+  approve:"Keep",edit:"Edit",skip:"Hide",undo:"Undo",save:"Save edit",cancel:"Cancel",view:"View on X",
   reply:"Reply",retweet:"Retweet",quote:"Quote",edited:"Edited",origT:"Original text",
-  likes:"likes",rts:"retweets",pic:"Picture",
+  likes:"likes",rts:"retweets",pic:"Picture",topic:"Topic",allTopics:"All topics",noTopic:"No topic",addTopic:"+ Topic",rmTopic:"Remove",sugTopic:"suggested",
   loading:"Loading tweets…",err:"The tweets couldn't load. Refresh the page.",none:"No tweets here.",
   showing:(n,m)=>`Showing ${n} of ${m}`,more:"Show more",
-  exH:"Export approved tweets for the site",exP:n=>`${n} approved tweets this year, with the final edited text. Downloads cover all years.`,
+  exH:"Update the site",exP:n=>`You hid ${n} tweets this year. Press the button to update the site with what you hid and edited.`,
   dlJson:"Download JSON",dlCsv:"Download CSV",cp:"Copy JSON",copied:"Copied.",saved:"Downloaded.",failed:"That didn't finish. Try Copy.",
   saveErr:"The decision wasn't saved. Try again.",year:"Year",out:"Sign out",signedOut:"Your session ended. Sign in again.",
-  pub:"Send approved to the site",pubQ:n=>`This puts ${n} approved tweets from all years on the Sheikh's site, which updates within minutes. Go ahead?`,pubYes:"Yes, send them",pubNo:"Cancel",pubOk:n=>`Sent ${n} tweets to the site.`,pubOff:"Sending to the site isn't switched on yet. Use the download.",allYears:"All years"}
+  pub:"Update the site",pubQ:()=>"The Sheikh's site updates within minutes with what you hid and edited, in all years. Go ahead?",pubYes:"Yes, update the site",pubNo:"Cancel",pubOk:j=>`Site updated: ${j.hidden} hidden, ${j.edited||0} edited.`,pubOff:"Sending to the site isn't switched on yet. Use the download.",allYears:"All years"}
 };
 let lang="ar";try{lang=localStorage.getItem("smt-lang")||"ar"}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let years=[],year=0,tweets=[],reviews={},filter="pending",sort="oldest",q="",showRt=false,shown=40,editing=null,loaded=false;
+let topics=[],topicF="",years=[],year=0,tweets=[],reviews={},filter="pending",sort="sens",q="",showRt=false,shown=40,editing=null,loaded=false;
 const t=k=>T[lang][k];
 const fmt=iso=>{const d=new Date(iso);
  const g=new Intl.DateTimeFormat(lang==="ar"?"ar-SA-u-ca-gregory-nu-latn":"en-GB",{day:"numeric",month:"short",year:"numeric"}).format(d);
@@ -38,6 +38,8 @@ const fmt=iso=>{const d=new Date(iso);
  return g+(h?" · "+h:"")};
 const st=id=>reviews[id]?.status||"pending";
 const finalText=tw=>reviews[tw.id]?.text??tw.text;
+const topicsOf=tw=>reviews[tw.id]?.topics??tw.sug??[];
+const tname=k=>topics.find(x=>x.key===k)?.t||k;
 
 async function call(path,opt={}){
  const r=await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json"},...opt});
@@ -49,7 +51,8 @@ function labels(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
  for(const k of["h1","sub","lang","exH","out"])$(k).textContent=t(k);
  $("q").placeholder=t("q");$("rtLbl").textContent=t("rt");$("year").setAttribute("aria-label",t("year"));
- $("sort").innerHTML=["oldest","newest","liked"].map(v=>`<option value="${v}"${v===sort?" selected":""}>${esc(t(v))}</option>`).join("");
+ $("sort").innerHTML=[["sens","sensFirst"],["feat","featFirst"],["oldest","oldest"],["newest","newest"],["liked","liked"]].map(([v,k])=>`<option value="${v}"${v===sort?" selected":""}>${esc(t(k))}</option>`).join("");
+ $("topicF").innerHTML=`<option value="">${esc(t("allTopics"))}</option>`+topics.map(x=>`<option value="${esc(x.key)}"${x.key===topicF?" selected":""}>${esc(x.t)}</option>`).join("")+`<option value="none"${topicF==="none"?" selected":""}>${esc(t("noTopic"))}</option>`;$("topicF").setAttribute("aria-label",t("topic"));
  $("year").innerHTML=years.map(y=>`<option value="${y.year}"${y.year===year?" selected":""}>${y.year} (${y.count})</option>`).join("");
  for(const k of["dlJson","dlCsv","pub"])$(k).textContent=t(k);$("cpJson").textContent=t("cp");$("more").textContent=t("more");
  $("confYes").textContent=t("pubYes");$("confNo").textContent=t("pubNo");
@@ -60,18 +63,25 @@ function counts(){
  const n=p.length||1;$("ba").style.width=c.approved/n*100+"%";$("bs").style.width=c.skipped/n*100+"%";
  $("counts").innerHTML=["approved","skipped","pending"].map(k=>`<span><b>${c[k]}</b>${esc(t(k))}</span>`).join("")+`<span><b>${p.length}</b>${esc(t("total"))}</span>`;
  $("chips").innerHTML=["pending","approved","skipped","all"].map(k=>`<button type="button" class="chip" data-f="${k}" aria-pressed="${k===filter}">${esc(t(k))} ${k==="all"?p.length:c[k]}</button>`).join("");
- $("exP").textContent=t("exP")(tweets.filter(x=>st(x.id)==="approved").length);
+ $("exP").textContent=t("exP")(tweets.filter(x=>st(x.id)==="skipped").length);
 }
 function view(){
  let v=pool().filter(x=>filter==="all"||st(x.id)===filter);
+ if(topicF)v=v.filter(x=>topicF==="none"?!topicsOf(x).length:topicsOf(x).includes(topicF));
  if(q){const s=q.toLowerCase();v=v.filter(x=>finalText(x).toLowerCase().includes(s)||x.text.toLowerCase().includes(s))}
+ const by=(f,g)=>(a,b)=>(b[f]-a[f])||g(a,b),dateAsc=(a,b)=>a.date.localeCompare(b.date);
+ if(sort==="sens"){v.sort(by("sens",by("feat",dateAsc)));return v}
+ if(sort==="feat"){v.sort(by("feat",by("sens",dateAsc)));return v}
  v.sort(sort==="liked"?(a,b)=>(b.likes+b.retweets)-(a.likes+a.retweets):sort==="newest"?(a,b)=>b.date.localeCompare(a.date):(a,b)=>a.date.localeCompare(b.date));
  return v;
 }
 function card(x){
  const s=st(x.id),r=reviews[x.id]||{},ed=r.text!=null&&r.text!==x.text,id=esc(x.id);
  const kind=x.kind!=="original"?`<span class="tag">${esc(t(x.kind))}${x.replyTo?" @"+esc(x.replyTo):""}${x.retweetOf?" @"+esc(x.retweetOf):""}</span>`:"";
+ const flags=(x.sens?`<span class="tag sens">${esc(t("sens"))}</span>`:"")+(x.feat?`<span class="tag ok">${esc(t("feat"))}</span>`:"");
  const sTag=s!=="pending"?`<span class="tag ${s==="approved"?"ok":""}">${esc(t(s))}</span>`:"";
+ const tps=topicsOf(x),mine=reviews[x.id]?.topics!=null;
+ const tpRow=`<div class="tp">${tps.map(k=>`<span class="tchip${mine?"":" sug"}">${esc(tname(k))}${mine?"":` <small>${esc(t("sugTopic"))}</small>`}<button type="button" class="x" data-a="untopic" data-k="${esc(k)}" data-id="${id}" aria-label="${esc(t("rmTopic"))} ${esc(tname(k))}">×</button></span>`).join("")}${tps.length<3?`<select class="addt" data-addtopic="${id}" aria-label="${esc(t("addTopic"))}"><option value="">${esc(t("addTopic"))}</option>${topics.filter(o=>!tps.includes(o.key)).map(o=>`<option value="${esc(o.key)}">${esc(o.t)}</option>`).join("")}</select>`:""}</div>`;
  const eTag=ed?`<span class="tag ed">${esc(t("edited"))}</span>`:"";
  const link=/^https:\/\/(x|twitter)\.com\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(t("view"))}</a>`:"";
  const body=editing===x.id
@@ -80,11 +90,12 @@ function card(x){
   :`<p class="txt" dir="auto">${esc(finalText(x))}</p>
     ${(x.media||[]).filter(m=>/^https:\/\/pbs\.twimg\.com\//.test(m.url)).map((m,i)=>`<a class="media" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(t("pic"))} ${i+1}</a>`).join(" ")}
     ${ed?`<details class="orig"><summary>${esc(t("origT"))}</summary><p class="txt" dir="auto">${esc(x.text)}</p></details>`:""}
+    ${tpRow}
     <div class="acts">${s==="pending"
      ?`<button type="button" class="ap" data-a="approve" data-id="${id}">${esc(t("approve"))}</button><button type="button" data-a="edit" data-id="${id}">${esc(t("edit"))}</button><button type="button" data-a="skip" data-id="${id}">${esc(t("skip"))}</button>`
      :`<button type="button" data-a="edit" data-id="${id}">${esc(t("edit"))}</button><button type="button" data-a="undo" data-id="${id}">${esc(t("undo"))}</button>`}${link}</div>`;
  return `<article class="card ${s}" id="c-${id}">
-  <div class="meta"><span>${esc(fmt(x.date))}</span>${kind}${sTag}${eTag}<span>${Number(x.likes)||0} ${esc(t("likes"))} · ${Number(x.retweets)||0} ${esc(t("rts"))}</span></div>${body}</article>`;
+  <div class="meta"><span>${esc(fmt(x.date))}</span>${flags}${kind}${sTag}${eTag}<span>${Number(x.likes)||0} ${esc(t("likes"))} · ${Number(x.retweets)||0} ${esc(t("rts"))}</span></div>${body}</article>`;
 }
 function render(){
  labels();counts();
@@ -99,7 +110,7 @@ const saving={};
 async function saveReview(id,data){
  if(saving[id])return;saving[id]=1;
  const prev=reviews[id];reviews[id]={...(prev||{}),...data};render();
- try{reviews[id]=await call("/api/reviews/"+id,{method:"PUT",body:JSON.stringify({year,status:reviews[id].status,text:reviews[id].text??null})});$("msg").textContent=""}
+ try{const r=reviews[id];reviews[id]=await call("/api/reviews/"+id,{method:"PUT",body:JSON.stringify({year,status:r.status||"pending",text:r.text??null,topics:r.topics??null})});$("msg").textContent=""}
  catch(e){reviews[id]=prev;render();$("msg").textContent=t("saveErr")}
  finally{delete saving[id]}
 }
@@ -121,12 +132,15 @@ document.addEventListener("click",e=>{
  else if(a==="undo")saveReview(id,{status:"pending"});
  else if(a==="edit"){editing=id;render()}
  else if(a==="cancel"){editing=null;render()}
+ else if(a==="untopic"){saveReview(id,{topics:topicsOf(tw).filter(k=>k!==b.dataset.k)})}
  else if(a==="save"){const v=$("ed-"+id).value.trim();editing=null;saveReview(id,{status:"approved",text:v&&v!==tw.text?v:null})}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&editing){editing=null;render()}});
 $("q").addEventListener("input",e=>{q=e.target.value.trim();shown=40;render()});
 $("sort").addEventListener("change",e=>{sort=e.target.value;render()});
 $("year").addEventListener("change",e=>loadYear(Number(e.target.value)));
+$("topicF").addEventListener("change",e=>{topicF=e.target.value;shown=40;render()});
+document.addEventListener("change",e=>{const sel=e.target.closest("select[data-addtopic]");if(!sel||!sel.value)return;const id=sel.dataset.addtopic,tw=tweets.find(x=>x.id===id);saveReview(id,{topics:[...topicsOf(tw),sel.value]})});
 $("showRt").addEventListener("change",e=>{showRt=e.target.checked;render()});
 
 // exports cover every year, so they come from the Worker
@@ -137,18 +151,19 @@ $("dlJson").addEventListener("click",()=>call("/api/approved").then(r=>{save(`ap
 $("dlCsv").addEventListener("click",()=>call("/api/approved").then(r=>{save(`approved-tweets-${stamp()}.csv`,csv(r),"text/csv");$("msg").textContent=t("saved")}).catch(()=>$("msg").textContent=t("failed")));
 $("cpJson").addEventListener("click",()=>call("/api/approved").then(r=>navigator.clipboard.writeText(JSON.stringify(r,null,1))).then(()=>$("msg").textContent=t("copied")).catch(()=>$("msg").textContent=t("failed")));
 let pending=0;
-$("pub").addEventListener("click",()=>call("/api/approved").then(r=>{pending=r.length;$("confP").textContent=t("pubQ")(r.length);$("conf").hidden=false;$("confYes").focus()}).catch(()=>$("msg").textContent=t("failed")));
+$("pub").addEventListener("click",()=>{$("confP").textContent=t("pubQ")();$("conf").hidden=false;$("confYes").focus()});
 $("confNo").addEventListener("click",()=>{$("conf").hidden=true});
 $("confYes").addEventListener("click",async()=>{
  $("confYes").disabled=true;
  try{const r=await fetch("/api/publish",{method:"POST",credentials:"same-origin"});const j=await r.json().catch(()=>({}));
-  $("msg").textContent=r.status===501?t("pubOff"):r.ok?t("pubOk")(j.count):t("failed")}
+  $("msg").textContent=r.status===501?t("pubOff"):r.ok?t("pubOk")(j):t("failed")}
  catch(e){$("msg").textContent=t("failed")}
  finally{$("confYes").disabled=false;$("conf").hidden=true}
 });
 
 $("dlJson").hidden=$("dlCsv").hidden=false;
 render();$("note").textContent=t("loading");
+call("/api/topics").then(r=>{topics=r;render()}).catch(()=>{});
 call("/api/years").then(r=>{years=r.years;if(!years.length){$("note").textContent=t("none");return}
  let y=0;try{y=Number(localStorage.getItem("smt-year"))}catch(_){}
  loadYear(years.some(x=>x.year===y)?y:years[0].year)}).catch(()=>$("note").textContent=t("err"));
