@@ -33,6 +33,8 @@ ORIGIN = 'https://maheralqahtani.org'
 SITE_NAME = 'مكتبة معرفة السنن والآثار للشيخ ماهر القحطاني حفظه الله'
 SHEIKH = 'فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله'
 BEACON = os.environ.get('CF_BEACON_TOKEN', '').strip()
+# where the tweets pages send their anonymous counts: the review desk's /e (review/worker.js). STATS_URL= (empty) turns it off.
+STATS_URL = os.environ.get('STATS_URL', 'https://review.sheikhmaheralqahtani.com/e').strip()
 GSC = os.environ.get('GSC_VERIFICATION', '').strip()  # Google Search Console HTML-tag token
 YANDEX = '9f5bf363b7b46de6'  # Yandex Webmaster site-verification token (public, home page only)
 
@@ -115,7 +117,7 @@ CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.
        "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
        "img-src 'self' data: blob: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
-       "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'")
+       "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev" + (" " + re.sub(r'^(https://[^/]+).*$', r'\1', STATS_URL) if STATS_URL else "") + "; object-src 'none'; base-uri 'self'; form-action 'self'")
 
 def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website', og_image=None, og_alt=None):
     url = SITE + path if SITE else ''
@@ -132,6 +134,7 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_
         f'<meta name="catalog" content="{CAT_PATH}">',
         f'<meta name="tweets" content="{TW_PATH}">',
         f'<meta name="tweets-first" content="{TWF_PATH}">',
+        *([f'<meta name="tw-stats" content="{e(STATS_URL)}">'] if STATS_URL and SITE else []),
         f'<link rel="preload" href="{CAT_PATH}" as="fetch" crossorigin="anonymous">',
     ]
     if noindex: head.append('<meta name="robots" content="noindex">')

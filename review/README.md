@@ -10,13 +10,15 @@ announcements are left out), and `tools/tweets_publish.py` builds the site's lis
 
 - `worker.js` — password check, the API, and the "Send to site" commit. Every request goes through it.
 - `public/` — the review page (`index.html`, `app.js`). Arabic, with an English switch.
-- `schema.sql` — the D1 tables: `reviews` (one row per decided tweet) and `logins` (failed sign-ins, for the lockout).
+- `public/stats.html`, `stats.js` — **الإحصاءات**: how the site's tweets pages are used (see below).
+- `schema.sql` — the D1 tables: `reviews` (one row per decided tweet), `logins` (failed sign-ins, for the lockout) and
+  `stats` (anonymous daily counts from the site).
 - Tweets are read from `tweets/collected/<year>.json` on `main`, so a new export only needs a commit, not a redeploy.
 
 ## One-time setup (from this folder)
 1. `npx wrangler d1 create sheikhmaher-tweet-review` and paste the `database_id` it prints into `wrangler.toml`.
 2. `npx wrangler d1 execute sheikhmaher-tweet-review --remote --file schema.sql`
-   (a database made before topics: run `--file migrations/0002_topics.sql` instead)
+   (a database made earlier: run each file in `migrations/` it doesn't have yet instead, e.g. `--file migrations/0003_stats.sql`)
 3. `npx wrangler secret put REVIEW_PASSWORD` (the password the Sheikh types)
 4. `npx wrangler secret put SESSION_SECRET` (any long random string, e.g. `openssl rand -base64 32`)
 5. `npx wrangler deploy`, then in Cloudflare → the Worker → Settings → Domains & Routes, add a custom domain
@@ -24,6 +26,20 @@ announcements are left out), and `tools/tweets_publish.py` builds the site's lis
 6. Optional, for **Send approved to the site**: GitHub → Settings → Developer settings → Fine-grained tokens,
    only this repo, **Contents: Read and write**; then `npx wrangler secret put GH_TOKEN`. The button is **تحديث الموقع**.
    Without it the button says sending is off and the downloads still work.
+
+## Statistics (الإحصاءات)
+The site's tweets pages send one small batch per visit to `/e` on this Worker (`navigator.sendBeacon` when the page is hidden):
+the views seen, the tweets opened, copied or shared and how, what was searched (and what found nothing), where the visit came
+from, and whether that browser had been before. Links shared from the site carry `?s=wa` (or `x`, `tg`, `link`, `more`), so a
+visit from a share is counted, and the site takes the parameter off the address. `/e` is the only route open without the
+password; it accepts only the origins in `SITE_ORIGINS` and known kinds of counts, and keeps a count per Makkah day and key,
+with no cookies, IP addresses or identifiers. Rows older than 400 days are dropped.
+
+The site sends them to `STATS_URL` (default `https://review.sheikhmaheralqahtani.com/e`, set in `tools/build_site.py`;
+`STATS_URL=` empty turns it off). Each visit costs one Worker request and a few D1 row writes, well inside the free plan.
+
+Visits to the whole site, with countries and devices, come from Cloudflare Web Analytics: in Cloudflare → Workers & Pages →
+the site's Pages project → Metrics, turn on Web Analytics (or set `CF_BEACON_TOKEN` for the build).
 
 Sign-in: one shared password, a signed cookie for 30 days, and 8 wrong tries per IP lock that IP out for 15 minutes.
 Changing `SESSION_SECRET` signs everyone out. The page is `noindex` and can't be framed.

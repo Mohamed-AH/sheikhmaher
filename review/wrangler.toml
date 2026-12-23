@@ -18,6 +18,7 @@ database_id = "PASTE-DATABASE-ID-HERE"
 
 [vars]
 REPO = "Mohamed-AH/sheikhmaher"   # where tweets/collected/*.json are read from, on branch main
+SITE_ORIGINS = "https://sheikhmaheralqahtani.com"   # the only sites whose anonymous counts /e accepts (space-separated)
 # Secrets (npx wrangler secret put NAME):
 #   REVIEW_PASSWORD  the password the Sheikh types
 #   SESSION_SECRET   any long random string; changing it signs everyone out
