@@ -10,11 +10,17 @@ Writes tweets/scores.json: {"<id>": [group, score, sensitive, year]} for every t
             "announce"  lesson and broadcast announcements — not published
   score     length, original vs reply, quotes of Quran / hadith / scholars, has a topic, engagement within its year
   sensitive names a group, a person or politics; the review desk lets the Sheikh find these first
+  groups    1 if it suits the Sheikh's WhatsApp groups: published, not sensitive, his own words (not a reply), long enough,
+            on a teaching topic (not refutations, rulers or lesson notices), and featured or quoting the Quran, hadith or a
+            scholar. Only a suggestion: «للمجموعات» in the review desk lists these first, and nothing goes out without a tap.
 """
 import bisect, glob, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEATURED_SHARE = .15
+GROUP_TOPICS = {'aqeedah', 'hadith', 'fiqh', 'quran', 'raqaiq', 'akhlaq', 'seasons'}
+NOT_GROUPS = {'manhaj', 'rulers', 'lessons'}
+REFUTE = re.compile(r'🔥|الرد علي|رد علي|يرد علي|ردا علي|ماعرف|ما عرف|اجترا|كذب علي|افتري|ضال|المبتدع|مبتدعه|جاهل|الجهله|السفهاء|الحاكم|الحكام|تكفير|كافر|كفرا')   # rebuttals stay on the site
 
 def norm(s):
     s = re.sub(r'[\u064B-\u065F\u0670\u0640]', '', s)
@@ -55,12 +61,20 @@ def main(keep=False):
     else:
         cands.sort(reverse=True)
         for s, i in cands[:int(len(cands) * FEATURED_SHARE)]: out[i][0] = 'featured'
+    # for every tweet, kept or new: does it suit the groups? (worked out again each run, so a topic change counts)
+    for t in own:
+        v = out[t['id']][:4]; tps = tags.get(t['id'], [])
+        clean = re.sub(r'@\w+|https?://\S+', '', t['text']).strip(); n = norm(clean)
+        g = (v[0] in ('featured', 'archive') and not v[2] and t['kind'] in ('original', 'quote') and not t['text'].startswith('@')
+             and len(clean) >= 60 and bool(tps) and tps[0] in GROUP_TOPICS and not NOT_GROUPS & set(tps)
+             and (v[0] == 'featured' or bool(CITES.search(n))) and not REFUTE.search(n))
+        out[t['id']] = v + [int(g)]
     with open(os.path.join(ROOT, 'tweets', 'scores.json'), 'w', encoding='utf-8') as fh:
         fh.write('{\n' + ',\n'.join(f'"{i}":{json.dumps(v)}' for i, v in sorted(out.items())) + '\n}\n')
     from collections import Counter
     c = Counter(v[0] for v in out.values())
     print(f"{len(own)} own tweets: {c['featured']} featured, {c['archive']} archive, {c['reply']} short replies, {c['announce']} announcements; "
-          f"{sum(v[2] for v in out.values() if v[0] in ('featured', 'archive'))} published ones marked sensitive")
+          f"{sum(v[2] for v in out.values() if v[0] in ('featured', 'archive'))} published ones marked sensitive; {sum(v[4] for v in out.values())} suggested for groups")
 
 if __name__ == '__main__':
     main(keep='--keep' in sys.argv)

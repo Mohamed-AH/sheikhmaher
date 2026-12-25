@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>للمجموعات</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;600&family=Amiri:wght@400;700&family=Readex+Pro:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#14100f);--ink:light-dark(#1d1716,#f2ecea);--mut:light-dark(#6d625f,#b3a8a5);
+--band:light-dark(#5a1a2b,#2a0e16);--bandInk:#fff;--card:light-dark(#ffffff,#1d1817);--line:light-dark(#e6dfdc,#3a3230);
+--ok:light-dark(#0e7a6d,#4cc3b2);--okBg:light-dark(#e3f4f1,#11302c);--skip:light-dark(#8a8380,#8f8784);--skipBg:light-dark(#f2efee,#262120);
+--acc:light-dark(#c4334f,#ff7d94);--edit:light-dark(#a35a00,#f0a94a);--editBg:light-dark(#fdf1e1,#33240f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:var(--band);color:var(--bandInk);padding:28px 16px 22px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+.hb{display:flex;gap:8px}#out{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:0 0 6px;font-weight:700}
+.sub{opacity:.85;margin:0}
+#lang{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.hbl{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.4);color:#fff;text-decoration:none}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.18);margin:20px 0 10px}
+.bar i{display:block;height:100%}
+.bar .a{background:#5fd6c4}.bar .s{background:rgba(255,255,255,.55)}
+.counts{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px}
+.counts b{font-size:22px;margin-inline-end:4px}
+
+.hbl{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.4);color:#fff;text-decoration:none}
+main{padding:6px 0 48px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;max-width:1000px;margin:0 auto;padding:12px 16px 0;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mut);white-space:nowrap;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc);font-weight:700}
+.tabs b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-inline-start:6px;border-radius:999px;background:var(--okBg);color:var(--ok);font-size:12px}
+.note{color:var(--mut);margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.card.sug{border-inline-start:4px solid var(--ok)}
+.card .tx{font-family:"Noto Naskh Arabic",serif;font-size:17px;line-height:1.85;white-space:pre-line;margin:0 0 10px;overflow-wrap:anywhere}
+.card .tx b{font-weight:700}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;color:var(--mut);font-size:14px;margin-bottom:10px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--skipBg);color:var(--ink);font-size:13px}
+.pill.ok{background:var(--okBg);color:var(--ok)}.pill.warn{background:var(--editBg);color:var(--edit)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button.yes{background:var(--ok);border-color:var(--ok);color:#fff}
+.acts button.no{color:var(--mut)}
+.acts a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--mut)}
+.msg-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+.msg-box h2{margin:0 0 4px;font-size:20px}
+textarea{width:100%;min-height:280px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg);font:16px/1.8 "Noto Naskh Arabic",serif;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row .main{background:var(--ok);border-color:var(--ok);color:#fff}
+.pic{margin-top:14px;text-align:center}.pic img{max-width:100%;max-height:60vh;border-radius:10px;border:1px solid var(--line)}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+#msg{color:var(--mut);min-height:1.6em}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="top">
+  <div><h1 id="h1"></h1><p class="sub" id="sub"></p></div>
+  <div class="hb"><a id="back" class="hbl" href="/"></a><button id="lang" type="button"></button></div>
+ </div>
+</div></header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<main><div class="wrap">
+ <p id="msg" role="status"></p>
+ <div id="out"></div>
+</div></main>
+<script src="groups.js"></script>
+</body>
+</html>
