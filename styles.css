@@ -560,6 +560,20 @@ html.tw-sheet-open { overflow: hidden; }
 .tweets.one .tw-sharebtn, .tw-daily .tw-sharebtn { width: auto; padding: 0 14px; gap: 8px; background: var(--brand); border-color: var(--brand); color: var(--surface); }
 .tweets.one .tw-sharebtn svg, .tw-daily .tw-sharebtn svg { margin: 0; }
 .tweets.one .tw-sharebtn .lbl, .tw-daily .tw-sharebtn .lbl { display: inline; font-size: .92rem; }
+/* «صورة»: the tweet as a picture in one tap; it says so where «مشاركة» does */
+.tw-picbtn .lbl { display: none; }
+.tweets.one .tw-picbtn, .tw-daily .tw-picbtn { width: auto; padding: 0 14px; gap: 8px; color: var(--brand); border-color: var(--brand); }
+.tweets.one .tw-picbtn svg, .tw-daily .tw-picbtn svg { margin: 0; }
+.tweets.one .tw-picbtn .lbl, .tw-daily .tw-picbtn .lbl { display: inline; font-size: .92rem; }
+.tw-text b { font-weight: 700; }
 .tw-sheet-q[hidden], .tw-sheet-grid[hidden], .tw-sheet-pic[hidden] { display: none; }
-.tw-sheet-pic img { display: block; max-width: 100%; max-height: 55vh; margin: 12px auto; border-radius: 10px; border: 1px solid var(--line); }
-.tw-sheet-picacts { display: flex; gap: 10px; justify-content: center; }
+.tw-pic-opts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.tw-pic-opts .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--bg); }
+.tw-pic-opts .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer; }
+.tw-pic-opts .seg button[aria-pressed="true"] { background: var(--brand); color: var(--surface); }
+.tw-pic-frame { position: relative; display: grid; place-items: center; min-height: 220px; margin: 12px auto; }
+.tw-pic-frame img { display: block; max-width: 100%; max-height: 52vh; border-radius: 10px; border: 1px solid var(--line); }
+.tw-pic-frame img:not([src]) { display: none; }
+.tw-pic-wait { color: var(--muted); }
+.tw-pic-wait[hidden] { display: none; }
+.tw-sheet-picacts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }

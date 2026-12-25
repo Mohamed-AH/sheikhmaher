@@ -320,12 +320,16 @@ if TWD['tweets']:
         return f'{N(d.day).replace("٬", "")} {GMONTHS[d.month - 1]} {str(d.year).translate(AR)}'
     ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'
     ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>'
+    BOLD = re.compile(r'\*([^*\n]+?)\*')   # tools/tweets_publish.py leaves stars only around bold words
+    plain = lambda text: BOLD.sub(r'\1', text)
+    ICON_PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>'
     def tweet_html(t, acts=True):
         tid, date, text, tps = t[0], t[1], t[2], t[3]
-        return (f'<article class="tweet{" feat" if t[4] else ""}"><p class="tw-text" dir="auto">{e(text)}</p><div class="tw-foot">'
+        return (f'<article class="tweet{" feat" if t[4] else ""}"><p class="tw-text" dir="auto">{BOLD.sub(r"<b>\1</b>", e(text))}</p><div class="tw-foot">'
                 f'<a class="tw-date" href="tweet/{e(tid)}/" data-twd="{e(date)}"><span class="g">{gdate(date)}</span></a><div class="tw-topics">'
                 + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div>'
                 + (f'<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="{e(tid)}" aria-label="نسخ التغريدة" title="نسخ">{ICON_COPY}</button>'
+                f'<button class="icon-btn tw-picbtn" type="button" data-twpic="{e(tid)}" aria-label="التغريدة صورةً" title="صورة">{ICON_PIC}<span class="lbl" aria-hidden="true">صورة</span></button>'
                 f'<button class="icon-btn tw-sharebtn" type="button" data-twshare="{e(tid)}" aria-label="مشاركة التغريدة" title="مشاركة">{ICON_SHARE}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>' if acts else '') + '</div></article>')
     tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
                        for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
@@ -354,7 +358,7 @@ if TWD['tweets']:
     ALL = TWD['tweets']  # newest first
     FEAT_IN = {x['key']: [t for t in ALL if t[4] and x['key'] in t[3]] for x in TOPICS}
     def snippet(text, n):
-        text = ' '.join(text.split())
+        text = ' '.join(plain(text).split())
         if len(text) <= n: return text
         cut = text[:n].rsplit(' ', 1)[0]
         return (cut or text[:n]) + '…'
@@ -370,7 +374,7 @@ if TWD['tweets']:
         path = f'tweet/{tid}/'
         top = tps[0] if tps and tps[0] in TITLE else None
         crw = cr + ([(TITLE[top], f'tweets/{top}/')] if top else []) + [('تغريدة', path)]
-        flat = ' '.join(text.split())
+        flat = ' '.join(plain(text).split())
         keep = bool(f) or len(flat) >= 80
         newer, older = (ALL[i - 1] if i > 0 else None), (ALL[i + 1] if i + 1 < len(ALL) else None)
         rel = related(t)
@@ -383,7 +387,7 @@ if TWD['tweets']:
                 f'<p class="tw-src"><a href="{X_URL}/status/{e(tid)}" target="_blank" rel="noopener">عرض التغريدة على منصة <bdi>X</bdi> ↗</a></p>{pn}'
                 + (f'<h2 class="tw-sub">من {e(TITLE[top])} أيضاً</h2><div class="tweets">' + ''.join(tweet_html(x, False) for x in rel) + '</div>' if rel else '')
                 + '<p style="margin-top:18px"><a class="btn" href="tweets/">فائدة اليوم وكل التغريدات</a></p></div>')
-        ld = {'@context': 'https://schema.org', '@type': 'SocialMediaPosting', 'headline': snippet(flat, 100), 'articleBody': text,
+        ld = {'@context': 'https://schema.org', '@type': 'SocialMediaPosting', 'headline': snippet(flat, 100), 'articleBody': plain(text),
               'datePublished': date, 'inLanguage': 'ar', 'url': SITE + path if SITE else None, 'sameAs': f'{X_URL}/status/{tid}',
               'author': {'@type': 'Person', 'name': 'ماهر بن ظافر القحطاني', 'url': X_URL},
               'about': [TITLE[k] for k in tps if k in TITLE] or None}
