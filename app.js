@@ -307,6 +307,7 @@ function viewHome() {
     <div class="block-head"><h2>أوسع السلاسل</h2><a class="btn" href="#library">كل الكتب</a></div>
     <div class="series-list">${biggest.map(c => bookCard(c)).join('')}</div>
   </div></section>
+  <section class="block tw-home" id="twHome" hidden></section>
   <section class="block"><div class="wrap"><div id="dj-live"></div></div></section>
   <section class="block"><div class="wrap">
     <div class="block-head"><h2>أحدث ما أضيف</h2></div>
@@ -684,15 +685,18 @@ const hparts = d => { const p = {}; HP.formatToParts(d).forEach(x => p[x.type] =
 const twStem = w => { w = norm(w); for (const p of ['وال', 'فال', 'بال', 'كال', 'لل', 'ال']) if (w.startsWith(p) && w.length - p.length >= 2) return w.slice(p.length); return /^[وفبل]/.test(w) && w.length > 3 ? w.slice(1) : w; };
 // the site ships two files: the featured tweets (enough for «فائدة اليوم» and a shared tweet) and all of them
 // (topics, years and search). The small one loads first; the big one only when a view needs it.
+const twRow = ([id, date, text, tp, f, dl]) => {
+  const dt = new Date(date), [hy, hm, hd] = hparts(dt);
+  return { id: String(id), date, text: String(text), topics: Array.isArray(tp) ? tp : [], f: !!f, daily: !!dl, hy, hm, hd, h: `${hy}-${hm}-${hd}`, g: GD.format(dt), nt: norm(text) };
+};
 function twParse(d, full) {
   const topics = Array.isArray(d.topics) ? d.topics : [];
-  const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(([id, date, text, tp, f, dl]) => {
-    const dt = new Date(date), [hy, hm, hd] = hparts(dt);
-    return { id: String(id), date, text: String(text), topics: Array.isArray(tp) ? tp : [], f: !!f, daily: !!dl, hy, hm, hd, h: `${hy}-${hm}-${hd}`, g: GD.format(dt), nt: norm(text) };
-  });
+  const tweets = (Array.isArray(d.tweets) ? d.tweets : []).map(twRow);
   const byTopic = {}; for (const t of tweets) for (const k of t.topics) (byTopic[k] ||= []).push(t);
-  return { full, total: Number(d.total) || tweets.length, topics: topics.filter(x => byTopic[x.key]), tweets, byTopic,
-    ids: new Map(tweets.map(t => [t.id, t])), pos: new Map(tweets.map((t, i) => [t.id, i])), benefit: tweets.filter(t => t.daily).sort((a, b) => a.id.localeCompare(b.id)) };
+  const ids = new Map(tweets.map(t => [t.id, t]));
+  const newest = Array.isArray(d.newest) ? d.newest.map(r => ids.get(String(r[0])) || twRow(r)) : tweets.slice(0, 12);   // the full file is newest first
+  return { full, total: Number(d.total) || tweets.length, topics: topics.filter(x => byTopic[x.key]), tweets, byTopic, newest,
+    ids, pos: new Map(tweets.map((t, i) => [t.id, i])), benefit: tweets.filter(t => t.daily).sort((a, b) => a.id.localeCompare(b.id)) };
 }
 function loadTweets(full = false) {
   if (TW && (TW.full || !full)) return Promise.resolve();
@@ -720,6 +724,36 @@ function twEnhance(root) {
     const [y, m, d] = hparts(dt); a.innerHTML = `<span>${hdate(`${y}-${m}-${d}`)}</span><span class="g">${esc(GD.format(dt))}</span>`; a.removeAttribute('data-twd');
   });
 }
+// ---- new tweets: «جديد الشيخ», and a marker on the tweets link counting what came since this browser's last look ----
+const twNewer = (a, b) => a.length > b.length || (a.length === b.length && a > b);   // tweet ids grow with time
+const twLatest = (document.querySelector('meta[name="tw-latest"]')?.content || '').split(',').filter(Boolean);
+let twLastSeen = ''; try { twLastSeen = localStorage.getItem('tw-last') || ''; } catch (e) { }
+const twSeenBefore = twLastSeen;   // what counts as new on this page load: newer than the last look before it
+const twIsNew = id => !!twSeenBefore && twNewer(id, twSeenBefore);
+function twBadge(seen) {
+  if (seen && twLatest[0]) { twLastSeen = twLatest[0]; try { localStorage.setItem('tw-last', twLastSeen); } catch (e) { } }
+  if (!twLastSeen && twLatest[0]) { twLastSeen = twLatest[0]; try { localStorage.setItem('tw-last', twLastSeen); } catch (e) { } }   // a first visit has nothing new yet
+  const n = twLatest.filter(id => twNewer(id, twLastSeen)).length;
+  document.querySelectorAll('a[data-nav="tweets"]').forEach(a => {
+    let b = a.querySelector('.nav-badge');
+    if (!n) { b?.remove(); a.removeAttribute('aria-description'); return; }
+    if (!b) { b = document.createElement('i'); b.className = 'nav-badge'; b.setAttribute('aria-hidden', 'true'); a.appendChild(b); }
+    b.textContent = n > 8 ? '+' + N(8) : N(n); a.setAttribute('aria-description', `${N(n)} تغريدات جديدة`);
+  });
+}
+// the home page: his two newest tweets, from a small file
+let twHomeData = null;
+function twHomeNew() {
+  const box = $('#twHome'), src = document.querySelector('meta[name="tweets-new"]')?.content; if (!box || !src) return;
+  const fill = rows => {
+    const b = $('#twHome'); if (!b || !rows.length) return;
+    b.innerHTML = `<div class="wrap"><div class="block-head"><h2>جديد الشيخ</h2><a class="btn" href="#tweets">كل التغريدات</a></div>
+      <div class="tw-home-l">${rows.slice(0, 2).map(t => twMini(t, twIsNew(t.id) ? 'جديد' : 'من تغريدات الشيخ')).join('')}</div></div>`;
+    b.hidden = false; fixLinks(b);
+  };
+  if (twHomeData) return fill(twHomeData);
+  fetch(src).then(r => r.ok ? r.json() : null).then(d => { if (d && Array.isArray(d.tweets)) { twHomeData = d.tweets.map(twRow); fill(twHomeData); } }).catch(() => { });
+}
 // tools/tweets_publish.py leaves stars only around words he marked bold, as WhatsApp does
 const twPlain = text => text.replace(/\*([^*\n]+?)\*/g, '$1');
 const twBold = html => html.replace(/\*([^*\n]+?)\*/g, '<b>$1</b>');
@@ -746,7 +780,7 @@ const ICO = {
 const twActs = t => `<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ">${ICO.copy}</button><button class="icon-btn tw-picbtn" type="button" data-twpic="${esc(t.id)}" aria-label="التغريدة صورةً" title="صورة">${ICO.pic}<span class="lbl" aria-hidden="true">صورة</span></button><button class="icon-btn tw-sharebtn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة">${ICO.share}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>`;
 const twTopics = t => `<div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>`;
 function tweetCard(t, terms = []) {
-  return `<article class="tweet${t.f ? ' feat' : ''}"><p class="tw-text" dir="auto">${twBold(twHL(t.text, terms))}</p>
+  return `<article class="tweet${t.f ? ' feat' : ''}">${twIsNew(t.id) ? '<span class="tw-newtag">جديد</span>' : ''}<p class="tw-text" dir="auto">${twBold(twHL(t.text, terms))}</p>
     <div class="tw-foot"><a class="tw-date" href="#tweet-${esc(t.id)}"><span>${hdate(t.h)}</span><span class="g">${esc(t.g)}</span></a>${twTopics(t)}${twActs(t)}</div></article>`;
 }
 const twMini = (t, label) => `<a class="tw-mini" href="#tweet-${esc(t.id)}"><span class="lab">${label}</span><p dir="auto">${esc(twPlain(t.text))}</p><small>${hdate(t.h)}</small></a>`;
@@ -789,7 +823,9 @@ function viewTweetsHome() {
     const l = f.length > 2 ? [f[k], f[(k + 1) % f.length], f[(k + 2) % f.length]] : f;
     return [x, l.filter(t => t !== daily).slice(0, 2)];   // today's benefit isn't repeated on its shelf
   }).filter(([, l]) => l.length);
-  const inner = `<section class="tw-hero">
+  const fresh = TW.newest.slice(0, 3);
+  const inner = `<section class="block tw-newest"><div class="block-head"><h2>جديد الشيخ</h2></div><div class="tweets">${fresh.map(t => tweetCard(t)).join('')}</div></section>
+    <section class="tw-hero">
       <article class="tw-daily"><div class="eyebrow">فائدة اليوم</div><blockquote dir="auto">${esc(daily.text)}</blockquote>
         <div class="tw-foot"><a class="tw-date" href="#tweet-${esc(daily.id)}"><span>${hdate(daily.h)}</span><span class="g">${esc(daily.g)}</span></a>${twTopics(daily)}${twActs(daily)}</div></article>
       <div class="tw-side">${otd.map(t => twMini(t, `في مثل هذا اليوم ${Y(t.hy)}هـ`)).join('')}${ss.map(t => twMini(t, 'من مواسم هذه الأيام')).join('')}
@@ -1178,6 +1214,8 @@ function route() {
   const dj = $('#dj-live');  // the 24-hour channel card: keep the one /rebroadcast/mini.js filled when the home page is drawn again
   const silent = twSilent; twSilent = false;
   if (html !== null) app.innerHTML = html;   // null: keep the page the server drew until the data it needs arrives
+  if (!h) twHomeNew();
+  twBadge(nav === 'tweets');
   if (!silent) {   // a redraw once data arrives isn't a new view
     twVisit();
     if (nav === 'tweets') {

@@ -65,8 +65,12 @@ TWD = build_tweets()
 TW_JSON = json.dumps(TWD, ensure_ascii=False, separators=(',', ':'))
 TW_PATH = 'data/tw.' + hashlib.sha256(TW_JSON.encode()).hexdigest()[:10] + '.json'
 # the featured tweets alone, so «فائدة اليوم» shows without downloading all of them; the full file loads for topics, years and search
-TWF_JSON = json.dumps({**TWD, 'total': len(TWD['tweets']), 'tweets': [t for t in TWD['tweets'] if t[4]]}, ensure_ascii=False, separators=(',', ':'))
+# his newest tweets, featured or not: «جديد الشيخ» on the tweets page and the home page, and the new-tweets marker
+NEWEST = TWD['tweets'][:12]
+TWF_JSON = json.dumps({**TWD, 'total': len(TWD['tweets']), 'tweets': [t for t in TWD['tweets'] if t[4]], 'newest': NEWEST}, ensure_ascii=False, separators=(',', ':'))
 TWF_PATH = 'data/twf.' + hashlib.sha256(TWF_JSON.encode()).hexdigest()[:10] + '.json'
+TWN_JSON = json.dumps({'topics': TWD['topics'], 'tweets': NEWEST}, ensure_ascii=False, separators=(',', ':'))   # a few KB for the home page
+TWN_PATH = 'data/twn.' + hashlib.sha256(TWN_JSON.encode()).hexdigest()[:10] + '.json'
 C = {int(k): v for k, v in cat['cats'].items()}
 S = cat['sections']
 SEC = {s['key']: s for s in S}
@@ -134,6 +138,8 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_
         f'<meta name="catalog" content="{CAT_PATH}">',
         f'<meta name="tweets" content="{TW_PATH}">',
         f'<meta name="tweets-first" content="{TWF_PATH}">',
+        f'<meta name="tweets-new" content="{TWN_PATH}">',
+        f'<meta name="tw-latest" content="{",".join(t[0] for t in NEWEST[:9])}">',
         *([f'<meta name="tw-stats" content="{e(STATS_URL)}">'] if STATS_URL and SITE else []),
         f'<link rel="preload" href="{CAT_PATH}" as="fetch" crossorigin="anonymous">',
     ]
@@ -215,6 +221,7 @@ shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=sh
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
 open(os.path.join(OUT, TW_PATH), 'w', encoding='utf-8').write(TW_JSON)
 open(os.path.join(OUT, TWF_PATH), 'w', encoding='utf-8').write(TWF_JSON)
+open(os.path.join(OUT, TWN_PATH), 'w', encoding='utf-8').write(TWN_JSON)
 
 total = sum(s['n'] for s in S)
 home_desc = f'{SHEIKH}: شروح المتون والمحاضرات والخطب المنشورة في موقع معرفة السنن والآثار، مرتبة حسب الكتب والأبواب. {cnt(total, "item")}.'
@@ -227,7 +234,10 @@ home = ('<section class="hero"><div class="wrap"><div><div class="eyebrow">در�
         '<section class="block"><div class="wrap"><div class="block-head"><h2>أقسام المكتبة</h2></div><div class="shelf">'
         + ''.join(f'<a class="subject" href="section/{s["key"]}/"><h3>{e(s["t"])}</h3><div class="meta num">{cnt(s["n"], "article" if s["kind"] == "articles" else "item")}</div></a>' for s in S if s['n'])
         + '</div></div></section>'
-        '<section class="block"><div class="wrap"><div id="dj-live"></div></div></section>')  # the 24-hour channel card (/rebroadcast/mini.js)
+        + (('<section class="block tw-home"><div class="wrap"><div class="block-head"><h2>جديد الشيخ</h2><a class="btn" href="tweets/">كل التغريدات</a></div><div class="tw-home-l">'
+            + ''.join(f'<a class="tw-mini" href="tweet/{e(t[0])}/"><span class="lab">من تغريدات الشيخ</span><p dir="auto">{e(re.sub(r"[*]([^*\n]+?)[*]", r"\1", t[2]))}</p></a>' for t in NEWEST[:2])
+            + '</div></div></section>') if NEWEST else '')
+        + '<section class="block"><div class="wrap"><div id="dj-live"></div></div></section>')  # the 24-hour channel card (/rebroadcast/mini.js)
 site_ld = {'@context': 'https://schema.org', '@type': 'WebSite', 'name': SITE_NAME, 'inLanguage': 'ar'}
 if SITE: site_ld.update(url=SITE, potentialAction={'@type': 'SearchAction', 'target': f'{SITE}search/?q={{q}}', 'query-input': 'required name=q'})
 page('', '', home_desc, home, extra_ld=site_ld)
@@ -338,7 +348,8 @@ if TWD['tweets']:
     cr = [('الرئيسية', ''), ('التغريدات', 'tweets/')]
     page('tweets/', 'تغريدات الشيخ', f'فائدة كل يوم من تغريدات {SHEIKH} على منصة X، مع {N(len(TWD["tweets"]))} تغريدة مرتبة حسب الموضوع والسنة، وبحث فيها.',
          f'<div class="page-head tw-head"><div class="wrap">{crumbs_html(cr)}<h1 class="kufi">تغريدات الشيخ</h1>{byline}{tabs("home")}</div></div>'
-         '<div class="wrap tw-body"><div class="tweets">' + ''.join(tweet_html(t) for t in feat[:40]) + '</div></div>', crumbs=cr, og_image=og_for(), og_alt='تغريدات الشيخ')
+         '<div class="wrap tw-body"><section class="block tw-newest"><div class="block-head"><h2>جديد الشيخ</h2></div><div class="tweets">' + ''.join(tweet_html(t) for t in NEWEST[:3]) + '</div></section>'
+         '<div class="tweets">' + ''.join(tweet_html(t) for t in feat[:40] if t not in NEWEST[:3]) + '</div></div>', crumbs=cr, og_image=og_for(), og_alt='تغريدات الشيخ')
     sitemap.append(('tweets/', .7))
     crt = cr + [('على مرّ السنين', 'tweets/time/')]
     page('tweets/time/', 'التغريدات على مرّ السنين', f'تغريدات {SHEIKH} مرتبة بالسنة والشهر الهجري.',
@@ -420,6 +431,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
 /data/tw.*
   Cache-Control: public, max-age=31536000, immutable
 /data/twf.*
+  Cache-Control: public, max-age=31536000, immutable
+/data/twn.*
   Cache-Control: public, max-age=31536000, immutable
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable

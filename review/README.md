@@ -47,6 +47,18 @@ so it costs well under a dollar a month. One-time setup:
 Without `X_BEARER` the nightly run just notes that it is missing. The first run looks up his numeric X id once and keeps it
 in `tweets/x_user.json`.
 
+## For the groups (للمجموعات)
+`/groups` sorts the last 60 days of published tweets for the Sheikh's WhatsApp groups. `tools/tweets_score.py` suggests the
+ones that suit them (the fifth value in `tweets/scores.json`): his own words, not sensitive, on a teaching topic, featured or
+quoting the Quran, hadith or a scholar, with no rebuttal. Replies, rebuttals, announcements, rulers and anything sensitive stay
+under «للموقع فقط». Nothing is offered for the groups until someone taps «للمجموعات» (stored in D1 `group_picks`, which the
+Worker creates by itself). «رسالة الأسبوع» puts the picked tweets that haven't gone out yet into one message, each with its link
+(`?s=wa`, so الإحصاءات counts visits from it), ready to copy or share, plus a picture of the first one. «أُرسلت» marks them sent,
+so the next message starts after them. WhatsApp doesn't let a site post into groups, so sending stays one tap.
+
+On the site, «جديد الشيخ» shows his newest tweets on the tweets page and the home page, and the tweets link shows how many
+came since that browser last opened the tweets (`tw-latest` in every page, `tw-last` in the browser).
+
 ## Statistics (الإحصاءات)
 Every page of the site sends one small batch per visit to `/e` on this Worker (`navigator.sendBeacon` when the page is hidden):
 the pages seen (home, the library, each section, text and book, and the tweets pages), each lesson started and each heard to

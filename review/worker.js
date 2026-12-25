@@ -1,7 +1,8 @@
 // Review desk for the Sheikh's tweets, behind one shared password.
 // Tweets are read from this repo (tweets/collected/*.json on main); decisions are kept in D1.
 // Routes: GET /login, POST /login, POST /logout, GET /api/years, GET /api/topics, GET /api/tweets?year=,
-//         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish, GET /api/stats?days=
+//         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish, GET /api/stats?days=,
+//         GET /api/groups?days=, PUT /api/groups/:id, POST /api/groups/sent, GET|POST /api/fetch, GET /api/catalog
 //         POST /e: open to the site, the anonymous counts its tweets pages send (see collect below)
 // Topics: tweets/topics.json holds the topic list and a suggestion per tweet; the Sheikh's own choice is kept in D1.
 const DAY = 86400;
@@ -112,6 +113,10 @@ async function api(req, env, url) {
   if (p === '/api/approved' && req.method === 'GET') return json(await approved(env));
   if (p === '/api/stats' && req.method === 'GET') return stats(env, url);
   if (p === '/api/catalog' && req.method === 'GET') return catalog(env);
+  if (p === '/api/groups' && req.method === 'GET') return groups(env, url);
+  if (p === '/api/groups/sent' && req.method === 'POST') return groupsSent(req, env);
+  const g = p.match(/^\/api\/groups\/(\d{1,25})$/);
+  if (g && req.method === 'PUT') return groupPick(req, env, g[1]);
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
   if (p === '/api/fetch' && (req.method === 'POST' || req.method === 'GET')) return fetchTweets(env, req.method === 'POST');
   return json({ error: 'not found' }, 404);
@@ -139,6 +144,60 @@ async function repoJson(env, path) {
   const r = await fetch(base + path, { cf: { cacheTtl: 300, cacheEverything: true } });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
+}
+
+// ---- «للمجموعات»: which new tweets go to the Sheikh's WhatsApp groups, and the weekly message ----
+// One row per tweet someone decided on: pick 1 = for the groups, 0 = site only; sent = when it went out in a weekly message.
+// The table makes itself, so no database step is needed after a deploy.
+let groupsReady = false;
+async function groupsTable(env) {
+  if (groupsReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS group_picks (id TEXT PRIMARY KEY, pick INTEGER, sent TEXT, at TEXT NOT NULL)').run();
+  groupsReady = true;
+}
+// the published tweets of the last N days (60 by default), newest first, with the suggestion from tools/tweets_score.py
+// (the fifth value in scores.json), the Sheikh's own edits and hides from the review desk, and the pick and sent date
+async function groups(env, url) {
+  await groupsTable(env);
+  const days = Math.min(400, Math.max(7, Number(url.searchParams.get('days')) || 60));
+  const since = new Date(Date.now() - days * DAY * 1000).toISOString();
+  const y = new Date().getUTCFullYear(), years = new Date(since).getUTCFullYear() < y ? [y - 1, y] : [y];
+  const [sc, tp, ...files] = await Promise.all([repoJson(env, 'tweets/scores.json'), repoJson(env, 'tweets/topics.json'),
+    ...years.map(yr => repoJson(env, `tweets/collected/${yr}.json`).catch(() => []))]);
+  const tweets = files.flat().filter(t => t.date >= since && sc[t.id] && (sc[t.id][0] === 'featured' || sc[t.id][0] === 'archive'));
+  const ids = tweets.map(t => t.id), rv = {}, gp = {};
+  for (let i = 0; i < ids.length; i += 90) {   // D1 takes up to 100 bound values a query
+    const part = ids.slice(i, i + 90), q = part.map(() => '?').join(',');
+    const [a, b] = await Promise.all([env.DB.prepare(`SELECT id, status, text, topics FROM reviews WHERE id IN (${q})`).bind(...part).all(),
+      env.DB.prepare(`SELECT id, pick, sent FROM group_picks WHERE id IN (${q})`).bind(...part).all()]);
+    for (const r of a.results) rv[r.id] = r;
+    for (const r of b.results) gp[r.id] = r;
+  }
+  const out = tweets.filter(t => rv[t.id]?.status !== 'skipped').map(t => ({ id: t.id, date: t.date, kind: t.kind,
+    text: rv[t.id]?.text ?? t.text, topics: rv[t.id]?.topics ? JSON.parse(rv[t.id].topics) : tp.tags[t.id] || [],
+    feat: sc[t.id][0] === 'featured', sens: !!sc[t.id][2], sug: !!sc[t.id][4],
+    pick: gp[t.id] ? gp[t.id].pick : null, sent: gp[t.id]?.sent || null }));
+  out.sort((a, b) => b.date.localeCompare(a.date));
+  return json({ days, topics: tp.topics, tweets: out });
+}
+async function groupPick(req, env, id) {
+  await groupsTable(env);
+  const b = await req.json().catch(() => ({}));
+  if (![0, 1, null].includes(b.pick)) return json({ error: 'bad body' }, 400);
+  const at = new Date().toISOString();
+  if (b.pick === null) await env.DB.prepare('DELETE FROM group_picks WHERE id = ? AND sent IS NULL').bind(id).run();
+  else await env.DB.prepare('INSERT INTO group_picks (id, pick, at) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET pick = ?2, at = ?3').bind(id, b.pick, at).run();
+  return json({ id, pick: b.pick, at });
+}
+// «أُرسلت»: the tweets in this week's message went out, so the next message starts after them
+async function groupsSent(req, env) {
+  await groupsTable(env);
+  const b = await req.json().catch(() => ({}));
+  const ids = Array.isArray(b.ids) ? b.ids.filter(i => /^\d{1,25}$/.test(i)).slice(0, 60) : [];
+  if (!ids.length) return json({ error: 'no ids' }, 400);
+  const at = new Date().toISOString();
+  await env.DB.batch(ids.map(i => env.DB.prepare('INSERT INTO group_picks (id, pick, sent, at) VALUES (?1, 1, ?2, ?2) ON CONFLICT(id) DO UPDATE SET pick = 1, sent = ?2, at = ?2').bind(i, at)));
+  return json({ ok: true, sent: ids.length, at });
 }
 
 // the site's catalog (names of books, sections and lessons) for الإحصاءات, passed through untouched: parsing 4 MB here
@@ -255,7 +314,7 @@ async function stats(env, url) {
 
 // ---- responses -----------------------------------------------------------------------------
 function secure(res) {
-  res.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.headers.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.headers.set('X-Content-Type-Options', 'nosniff');
   res.headers.set('Referrer-Policy', 'same-origin');   // no-referrer made browsers send Origin: null on the page's own POSTs
   res.headers.set('Cache-Control', 'no-store');
