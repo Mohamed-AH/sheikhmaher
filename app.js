@@ -1073,7 +1073,8 @@ const TW_PAL = {
   dark: { bg: '#0a1c1f', card: '#10292d', line: '#264549', quote: '#4a4128', kick: '#e2b660', text: '#f2ece0', by: '#8fd3c6', when: '#9db1ae', mark: '#14706a', dot: '#e2b660' },
 };
 async function twImageMake(tw, opt = twPicOpt) {
-  try { await Promise.all(['48px Amiri', 'bold 48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f))); } catch (e) { }
+  // the Arabic part of each font (Google serves it apart from the Latin one, so it's asked for by its letters)
+  try { await Promise.all(['48px Amiri', 'bold 48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc'))); } catch (e) { }
   const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
   const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
   // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
@@ -1089,9 +1090,11 @@ async function twImageMake(tw, opt = twPicOpt) {
     const wd = t => (x.font = fontOf(size, t.b), x.measureText(t.w).width);
     for (const ws of paras) {
       if (!ws.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }   // keep the tweet's own blank lines, one at most
-      let line = [], lw = 0;
-      for (const t of ws) { const w = wd(t); if (line.length && lw + sp + w > width) { out.push(line); line = [t]; lw = w; } else { lw += (line.length ? sp : 0) + w; line.push(t); } }
-      if (line.length) out.push(line);
+      // a list item («• …») that runs on keeps its next lines in line with the words, not the bullet
+      const hang = ws[0].w === '•' ? wd(ws[0]) + sp : 0;
+      let line = [], lw = 0, ind = 0;
+      for (const t of ws) { const w = wd(t); if (line.length && lw + sp + w > width - ind) { line.ind = ind; out.push(line); line = [t]; lw = w; ind = hang; } else { lw += (line.length ? sp : 0) + w; line.push(t); } }
+      if (line.length) { line.ind = ind; out.push(line); }
     }
     while (out.length && !out[out.length - 1].length) out.pop();
     return out;
@@ -1112,9 +1115,9 @@ async function twImageMake(tw, opt = twPicOpt) {
   x.fillStyle = pal.text;
   lines.forEach((l, i) => {
     if (!l.length) return;
-    const y = y0 + size + i * lh;
-    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map(t => t.w).join(' '), W - P, y); return; }   // the browser orders mixed scripts
-    let at = W - P; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
+    const y = y0 + size + i * lh, R = W - P - (l.ind || 0);
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map(t => t.w).join(' '), R, y); return; }   // the browser orders mixed scripts
+    let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
     for (const t of l) { x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width + sp; }
   });
   const fy = H - foot;
