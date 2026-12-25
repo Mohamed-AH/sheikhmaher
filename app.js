@@ -951,7 +951,8 @@ document.addEventListener('click', e => {
 // works on pages the server drew too: the words come from the card when the tweets aren't loaded
 function twFromCard(id, card) {
   const t = TW && TW.ids.get(id);
-  const body = t ? t.text : card?.querySelector('.tw-text,blockquote')?.textContent || '';
+  const fromCard = el => { if (!el) return ''; const c = el.cloneNode(true); c.querySelectorAll('b').forEach(b => b.replaceWith(`*${b.textContent}*`)); return c.textContent; };   // bold words keep their stars
+  const body = t ? t.text : fromCard(card?.querySelector('.tw-text,blockquote'));
   if (!body) return null;
   const when = t ? hdate(t.h) : card?.querySelector('.tw-date span')?.textContent || '';
   const by = 'فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله';
