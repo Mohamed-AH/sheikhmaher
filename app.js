@@ -1082,7 +1082,7 @@ async function twImageMake(tw, opt = twPicOpt) {
   const paras = tw.body.replace(/\n{3,}/g, '\n\n').split('\n').map(p => {
     const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
       const b = i % 2 === 1, t = b ? part.slice(1, -1) : part;
-      t.split(/\s+/).filter(Boolean).forEach(w => out.push({ w, b }));
+      t.split(/\s+/).filter(Boolean).forEach((w, j) => out.push({ w, b, g: !j && out.length && !/^\s/.test(t) && !/\s$/.test(p.split(/(\*[^*\n]+?\*)/)[i - 1] || ' ') }));   // g: glued to the word before, as in «ركعتان*"»
     }); return out;
   });
   const fontOf = (size, b) => `${b ? 'bold ' : ''}${size}px Amiri, serif`;
@@ -1094,7 +1094,7 @@ async function twImageMake(tw, opt = twPicOpt) {
       // a list item («• …») that runs on keeps its next lines in line with the words, not the bullet
       const hang = ws[0].w === '•' ? wd(ws[0]) + sp : 0;
       let line = [], lw = 0, ind = 0;
-      for (const t of ws) { const w = wd(t); if (line.length && lw + sp + w > width - ind) { line.ind = ind; out.push(line); line = [t]; lw = w; ind = hang; } else { lw += (line.length ? sp : 0) + w; line.push(t); } }
+      for (const t of ws) { const w = wd(t), gap = t.g ? 0 : sp; if (line.length && lw + gap + w > width - ind) { line.ind = ind; out.push(line); line = [t]; lw = w; ind = hang; } else { lw += (line.length ? gap : 0) + w; line.push(t); } }
       if (line.length) { line.ind = ind; out.push(line); }
     }
     while (out.length && !out[out.length - 1].length) out.pop();
@@ -1119,7 +1119,7 @@ async function twImageMake(tw, opt = twPicOpt) {
     const y = y0 + size + i * lh, R = W - P - (l.ind || 0);
     if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map(t => t.w).join(' '), R, y); return; }   // the browser orders mixed scripts
     let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
-    for (const t of l) { x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width + sp; }
+    l.forEach((t, j) => { if (j && !t.g) at -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width; });
   });
   const fy = H - foot;
   x.strokeStyle = pal.line; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
