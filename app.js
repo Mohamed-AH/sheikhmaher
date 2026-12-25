@@ -720,7 +720,10 @@ function twEnhance(root) {
     const [y, m, d] = hparts(dt); a.innerHTML = `<span>${hdate(`${y}-${m}-${d}`)}</span><span class="g">${esc(GD.format(dt))}</span>`; a.removeAttribute('data-twd');
   });
 }
-const twSnip = (text, n) => { text = text.split(/\s+/).join(' ').trim(); if (text.length <= n) return text; const c = text.slice(0, n), i = c.lastIndexOf(' '); return (i > 0 ? c.slice(0, i) : c) + '…'; };
+// tools/tweets_publish.py leaves stars only around words he marked bold, as WhatsApp does
+const twPlain = text => text.replace(/\*([^*\n]+?)\*/g, '$1');
+const twBold = html => html.replace(/\*([^*\n]+?)\*/g, '<b>$1</b>');
+const twSnip = (text, n) => { text = twPlain(text).split(/\s+/).join(' ').trim(); if (text.length <= n) return text; const c = text.slice(0, n), i = c.lastIndexOf(' '); return (i > 0 ? c.slice(0, i) : c) + '…'; };
 const twTopic = k => TW && TW.topics.find(x => x.key === k);
 const twLink = t => (PATH_MODE ? location.origin : location.href.split('#')[0]) + L('tweet-' + t.id);
 const todayH = () => hparts(new Date());
@@ -738,14 +741,15 @@ function twHL(text, terms) {
 const ICO = {
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+  pic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
 };
-const twActs = t => `<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ">${ICO.copy}</button><button class="icon-btn tw-sharebtn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة">${ICO.share}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>`;
+const twActs = t => `<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ">${ICO.copy}</button><button class="icon-btn tw-picbtn" type="button" data-twpic="${esc(t.id)}" aria-label="التغريدة صورةً" title="صورة">${ICO.pic}<span class="lbl" aria-hidden="true">صورة</span></button><button class="icon-btn tw-sharebtn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة">${ICO.share}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>`;
 const twTopics = t => `<div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>`;
 function tweetCard(t, terms = []) {
-  return `<article class="tweet${t.f ? ' feat' : ''}"><p class="tw-text" dir="auto">${twHL(t.text, terms)}</p>
+  return `<article class="tweet${t.f ? ' feat' : ''}"><p class="tw-text" dir="auto">${twBold(twHL(t.text, terms))}</p>
     <div class="tw-foot"><a class="tw-date" href="#tweet-${esc(t.id)}"><span>${hdate(t.h)}</span><span class="g">${esc(t.g)}</span></a>${twTopics(t)}${twActs(t)}</div></article>`;
 }
-const twMini = (t, label) => `<a class="tw-mini" href="#tweet-${esc(t.id)}"><span class="lab">${label}</span><p dir="auto">${esc(t.text)}</p><small>${hdate(t.h)}</small></a>`;
+const twMini = (t, label) => `<a class="tw-mini" href="#tweet-${esc(t.id)}"><span class="lab">${label}</span><p dir="auto">${esc(twPlain(t.text))}</p><small>${hdate(t.h)}</small></a>`;
 function twHead(active, title, sub) {
   const tab = (r, n, on) => `<a href="#${r}"${on ? ' aria-current="page"' : ''}>${n}</a>`;
   return `<div class="page-head tw-head"><div class="wrap">
@@ -875,9 +879,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('click', e => {
   const y = e.target.closest('button[data-twyear]'); if (y) { twYear = Number(y.dataset.twyear); route(); return; }
-  const b = e.target.closest('button[data-twcopy],button[data-twshare]'); if (!b) return;
-  const tw = twFromCard(b.dataset.twcopy || b.dataset.twshare, b.closest('article')); if (!tw) return;
+  const b = e.target.closest('button[data-twcopy],button[data-twshare],button[data-twpic]'); if (!b) return;
+  const tw = twFromCard(b.dataset.twcopy || b.dataset.twshare || b.dataset.twpic, b.closest('article')); if (!tw) return;
   if (b.dataset.twshare) { twShareOpen(tw, b); return; }
+  if (b.dataset.twpic) { twShareOpen(tw, b, true); return; }
   twTrack('copy', tw.id);
   twCopy(tw.full + '\n' + twUrlFor(tw, 'link'), 'نُسخت التغريدة');
 });
@@ -963,8 +968,11 @@ const SH_ICO = {
   img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
-let twSh = null, twShFrom = null, twShImg = null;
-function twShareOpen(tw, from) {
+let twSh = null, twShFrom = null, twShImg = {};
+// the picture's shape and colours, remembered for next time: square for chats and X, tall for a WhatsApp status or a story
+let twPicOpt = (() => { try { return { shape: 'square', theme: 'light', ...JSON.parse(localStorage.getItem('tw-pic') || '{}') }; } catch (e) { return { shape: 'square', theme: 'light' }; } })();
+const twPicKey = () => twPicOpt.shape + '-' + twPicOpt.theme;
+function twShareOpen(tw, from, pic) {
   let el = $('#twSheet');
   if (!el) {
     document.body.insertAdjacentHTML('beforeend', `<div class="tw-sheet" id="twSheet" hidden><div class="tw-sheet-box" role="dialog" aria-modal="true" aria-labelledby="twShT">
@@ -975,21 +983,28 @@ function twShareOpen(tw, from) {
         <a data-sh="x" target="_blank" rel="noopener">${SH_ICO.x}<span>إكس</span></a>
         <a data-sh="tg" target="_blank" rel="noopener">${SH_ICO.tg}<span>تيليجرام</span></a>
         <button type="button" data-sh="link">${SH_ICO.link}<span>نسخ الرابط</span></button>
-        <button type="button" data-sh="img">${SH_ICO.img}<span>صورة للحالة</span></button>
+        <button type="button" data-sh="img">${SH_ICO.img}<span>صورة</span></button>
         <button type="button" data-sh="more" hidden>${SH_ICO.more}<span>المزيد</span></button>
       </div>
-      <div class="tw-sheet-pic" hidden><img alt="صورة التغريدة"><div class="tw-sheet-picacts">
-        <button class="btn primary" type="button" data-sh="picgo"></button><button class="btn" type="button" data-sh="back">رجوع</button></div></div></div></div>`);
+      <div class="tw-sheet-pic" hidden>
+        <div class="tw-pic-opts">
+          <div class="seg" role="group" aria-label="شكل الصورة"><button type="button" data-pico="shape:square">مربعة</button><button type="button" data-pico="shape:tall">طولية للحالة</button></div>
+          <div class="seg" role="group" aria-label="لون الصورة"><button type="button" data-pico="theme:light">فاتحة</button><button type="button" data-pico="theme:dark">داكنة</button></div>
+        </div>
+        <div class="tw-pic-frame"><img alt="صورة التغريدة"><span class="tw-pic-wait" hidden>جارٍ التحضير…</span></div>
+        <div class="tw-sheet-picacts"><button class="btn primary" type="button" data-sh="picgo"></button><button class="btn" type="button" data-sh="back"></button></div></div></div></div>`);
     el = $('#twSheet');
     el.addEventListener('click', e => {
       if (e.target === el) return twShareClose();
+      const o = e.target.closest('[data-pico]');
+      if (o && twSh) { const [k, v] = o.dataset.pico.split(':'); twPicOpt[k] = v; try { localStorage.setItem('tw-pic', JSON.stringify(twPicOpt)); } catch (_) { } twImageShow(twSh); return; }
       const a = e.target.closest('[data-sh]'); if (!a || !twSh) return;
       const k = a.dataset.sh;
       if (k === 'close') return twShareClose();
       if (k === 'wa' || k === 'x' || k === 'tg') { twShared(twSh, k); setTimeout(twShareClose, 0); return; }   // the link opens the app; the sheet just closes
       if (k === 'link') { twShared(twSh, 'link'); twCopy(twUrlFor(twSh, 'link'), 'نُسخ رابط التغريدة'); twShareClose(); return; }
       if (k === 'more') { twShared(twSh, 'more'); navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text: twSh.full, url: twUrlFor(twSh, 'more') }).catch(() => { }); twShareClose(); return; }
-      if (k === 'img') twImageShow(twSh, a);
+      if (k === 'img') twImageShow(twSh);
       if (k === 'back') twSheetPic(false);
       if (k === 'picgo') twImageSave(twSh);
     });
@@ -1001,89 +1016,131 @@ function twShareOpen(tw, from) {
       }
     });
   }
-  twSh = tw; twShFrom = from; twShImg = null;
+  twSh = tw; twShFrom = from; twShImg = {};
   const enc = encodeURIComponent;
   el.querySelector('.tw-sheet-q').textContent = twSnip(tw.body, 140);
   el.querySelector('[data-sh="wa"]').href = 'https://wa.me/?text=' + enc(tw.full + '\n' + twUrlFor(tw, 'wa'));
   el.querySelector('[data-sh="x"]').href = 'https://x.com/intent/post?text=' + enc(twSnip(tw.body, 200) + '\n— الشيخ ماهر القحطاني') + '&url=' + enc(twUrlFor(tw, 'x'));
   el.querySelector('[data-sh="tg"]').href = 'https://t.me/share/url?url=' + enc(twUrlFor(tw, 'tg')) + '&text=' + enc(tw.full);
   el.querySelector('[data-sh="more"]').hidden = !navigator.share;
-  const ib = el.querySelector('[data-sh="img"] span'); ib.textContent = 'صورة للحالة';
+  el.querySelector('[data-sh="back"]').textContent = pic ? 'طرق أخرى للمشاركة' : 'رجوع';
   twSheetPic(false);
   el.hidden = false; document.documentElement.classList.add('tw-sheet-open');
-  el.querySelector('.tw-sheet-grid a').focus();
-  twImageMake(tw).then(b => { if (twSh === tw) twShImg = b; }).catch(() => { });   // ready before the tap, so the phone's share sheet may open
+  if (pic) twImageShow(tw);
+  else {
+    el.querySelector('.tw-sheet-grid a').focus();
+    twImageGet(tw).catch(() => { });   // ready before the tap, so the phone's share sheet may open
+  }
 }
 // the picture is shown first, so it's clear what will be shared; then one tap shares or saves it
 function twSheetPic(on) {
   const el = $('#twSheet'); if (!el) return;
   el.querySelector('.tw-sheet-grid').hidden = on; el.querySelector('.tw-sheet-q').hidden = on; el.querySelector('.tw-sheet-pic').hidden = !on;
+  $('#twShT').textContent = on ? 'التغريدة صورةً' : 'مشاركة التغريدة';
   const img = el.querySelector('.tw-sheet-pic img');
   if (!on && img.src) { URL.revokeObjectURL(img.src); img.removeAttribute('src'); }
 }
 function twImageFile(tw, blob) { return new File([blob], `tweet-${tw.id}.png`, { type: 'image/png' }); }
-async function twImageShow(tw, btn) {
-  const span = btn.querySelector('span');
-  let blob = twShImg;
-  if (!blob) { span.textContent = 'جارٍ التحضير…'; try { blob = await twImageMake(tw); } catch (e) { span.textContent = 'تعذّر التحضير'; return; } span.textContent = 'صورة للحالة'; twShImg = blob; }
+// one picture per shape and colour, made once while the sheet is open
+function twImageGet(tw) {
+  const k = twPicKey();
+  return twShImg[k] ||= twImageMake(tw, { ...twPicOpt }).catch(e => { delete twShImg[k]; throw e; });
+}
+async function twImageShow(tw) {
+  const el = $('#twSheet');
+  twSheetPic(true);
+  el.querySelectorAll('[data-pico]').forEach(b => { const [k, v] = b.dataset.pico.split(':'); b.setAttribute('aria-pressed', twPicOpt[k] === v); });
+  const img = el.querySelector('.tw-sheet-pic img'), wait = el.querySelector('.tw-pic-wait'), go = el.querySelector('[data-sh="picgo"]');
+  el.querySelector('.tw-pic-frame').dataset.shape = twPicOpt.shape;
+  wait.hidden = false; wait.textContent = 'جارٍ التحضير…'; go.disabled = true;
+  let blob; try { blob = await twImageGet(tw); } catch (e) { wait.textContent = 'تعذّر تحضير الصورة'; return; }
   if (twSh !== tw) return;
-  const el = $('#twSheet'), canShare = !!(navigator.canShare && navigator.canShare({ files: [twImageFile(tw, blob)] }));
-  el.querySelector('.tw-sheet-pic img').src = URL.createObjectURL(blob);
-  const go = el.querySelector('[data-sh="picgo"]'); go.textContent = canShare ? 'مشاركة الصورة' : 'حفظ الصورة';
-  twSheetPic(true); go.focus();
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [twImageFile(tw, blob)] }));
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob); wait.hidden = true;
+  go.textContent = canShare ? 'شارك الصورة' : 'حفظ الصورة'; go.disabled = false; go.focus();
 }
 function twShareClose() {
   const el = $('#twSheet'); if (!el || el.hidden) return;
   twSheetPic(false);
   el.hidden = true; document.documentElement.classList.remove('tw-sheet-open');
-  twSh = null; twShFrom?.focus(); twShFrom = null;
+  twSh = null; twShImg = {}; twShFrom?.focus(); twShFrom = null;
 }
-// a picture of the tweet in the site's style, sized for a WhatsApp status
-async function twImageMake(tw) {
-  try { await Promise.all(['48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f))); } catch (e) { }
+// a picture of the tweet in the site's style: square (1080×1080) or tall for a status or story (1080×1920), light or dark.
+// Long tweets get smaller letters, and a square picture grows taller only when even the smallest letters don't fit.
+const TW_PAL = {
+  light: { bg: '#f2f5f4', card: '#ffffff', line: '#d6dfdd', quote: '#e9dcc0', kick: '#a87412', text: '#0f2a2e', by: '#0e5a55', when: '#566b6d', mark: '#0e5a55', dot: '#d39a2c' },
+  dark: { bg: '#0a1c1f', card: '#10292d', line: '#264549', quote: '#4a4128', kick: '#e2b660', text: '#f2ece0', by: '#8fd3c6', when: '#9db1ae', mark: '#14706a', dot: '#e2b660' },
+};
+async function twImageMake(tw, opt = twPicOpt) {
+  try { await Promise.all(['48px Amiri', 'bold 48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f))); } catch (e) { }
+  const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
   const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
-  const wrap = (text, font, width) => {
-    x.font = font; const out = [];
-    for (const para of text.replace(/\n{3,}/g, '\n\n').split('\n')) {
-      if (!para.trim()) { if (out.length && out[out.length - 1]) out.push(''); continue; }   // keep the tweet's own blank lines, one at most
-      let line = '';
-      for (const w of para.split(/\s+/).filter(Boolean)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > width && line) { out.push(line); line = w; } else line = t; }
-      if (line) out.push(line);
+  // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
+  const paras = tw.body.replace(/\n{3,}/g, '\n\n').split('\n').map(p => {
+    const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
+      const b = i % 2 === 1, t = b ? part.slice(1, -1) : part;
+      t.split(/\s+/).filter(Boolean).forEach(w => out.push({ w, b }));
+    }); return out;
+  });
+  const fontOf = (size, b) => `${b ? 'bold ' : ''}${size}px Amiri, serif`;
+  const wrap = (size, width) => {
+    const sp = (x.font = fontOf(size, false), x.measureText(' ').width), out = [];
+    const wd = t => (x.font = fontOf(size, t.b), x.measureText(t.w).width);
+    for (const ws of paras) {
+      if (!ws.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }   // keep the tweet's own blank lines, one at most
+      let line = [], lw = 0;
+      for (const t of ws) { const w = wd(t); if (line.length && lw + sp + w > width) { out.push(line); line = [t]; lw = w; } else { lw += (line.length ? sp : 0) + w; line.push(t); } }
+      if (line.length) out.push(line);
     }
-    while (out.length && !out[out.length - 1]) out.pop();
+    while (out.length && !out[out.length - 1].length) out.pop();
     return out;
   };
-  let size = 54, lines;
-  for (; ; size -= 4) { lines = wrap(tw.body, `${size}px Amiri, serif`, W - 2 * P); if (lines.length * size * 1.8 <= 1150 || size <= 30) break; }
-  const lh = size * 1.8, top = 250, H = Math.max(1080, Math.min(1920, Math.round(top + lines.length * lh + 330)));
+  let H = tall ? 1920 : 1080;
+  const top = 250, foot = 230, avail = () => H - foot - 60 - top;
+  let size = tall ? 66 : 58, lines;
+  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * 1.75 <= avail() || size <= 28) break; }
+  if (lines.length * size * 1.75 > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * 1.75 + foot + 60));
+  const lh = size * 1.75, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);   // the words sit in the middle of the space
   c.width = W; c.height = H;
-  x.fillStyle = '#f2f5f4'; x.fillRect(0, 0, W, H);
-  const rr = (x0, y0, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); };
-  rr(60, 60, W - 120, H - 120, 36); x.fillStyle = '#ffffff'; x.fill(); x.strokeStyle = '#d6dfdd'; x.lineWidth = 2; x.stroke();
+  x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
+  const rr = (x0, y, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y); x.arcTo(x0 + w, y, x0 + w, y + h, r); x.arcTo(x0 + w, y + h, x0, y + h, r); x.arcTo(x0, y + h, x0, y, r); x.arcTo(x0, y, x0 + w, y, r); x.closePath(); };
+  rr(60, 60, W - 120, H - 120, 36); x.fillStyle = pal.card; x.fill(); x.strokeStyle = pal.line; x.lineWidth = 2; x.stroke();
   x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
-  x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#e9dcc0'; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
-  x.fillStyle = '#a87412'; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
-  x.fillStyle = '#0f2a2e'; x.font = `${size}px Amiri, serif`;
-  lines.forEach((l, i) => l && x.fillText(l, W - P, top + size + i * lh));
-  const fy = H - 230;
-  x.strokeStyle = '#d6dfdd'; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
-  x.fillStyle = '#0e5a55'; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
-  if (tw.when) { x.fillStyle = '#566b6d'; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
+  x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.quote; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
+  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
+  x.fillStyle = pal.text;
+  lines.forEach((l, i) => {
+    if (!l.length) return;
+    const y = y0 + size + i * lh;
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map(t => t.w).join(' '), W - P, y); return; }   // the browser orders mixed scripts
+    let at = W - P; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
+    for (const t of l) { x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width + sp; }
+  });
+  const fy = H - foot;
+  x.strokeStyle = pal.line; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
+  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
+  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
   // the site's mark and address on the left, level with the date
   const s = 48, lx = P, ly = fy + 84;
-  rr(lx, ly, s, s, 11); x.fillStyle = '#0e5a55'; x.fill();
+  rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
   x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke();
-  x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = '#d39a2c'; x.fill();
-  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = '#566b6d'; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(location.host, lx + s + 16, ly + s / 2 + 9);
+  x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = pal.dot; x.fill();
+  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(location.host, lx + s + 16, ly + s / 2 + 9);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
 }
-function twImageSave(tw) {
-  const blob = twShImg; if (!blob) return;
+// the phone's share menu gets the picture with the tweet's link, so WhatsApp can show both; a computer saves the file
+async function twImageSave(tw) {
+  let blob; try { blob = await twImageGet(tw); } catch (e) { return; }
   const file = twImageFile(tw, blob);
   twShared(tw, 'img');
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).then(() => twShareClose()).catch(() => { }); return; }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const withLink = { files: [file], text: twUrlFor(tw, 'img') };
+    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => twShareClose()).catch(() => { });
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
   toast('حُفظت صورة التغريدة'); twShareClose();
