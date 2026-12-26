@@ -127,54 +127,127 @@ async function pick(id, value) {
   } catch (e) { x.pick = before; draft = null; render(); $('msg').textContent = t('saveErr'); }
 }
 
-// a picture of the first tweet in the message, in the site's style, for the groups (square, 1080×1080)
-async function picture(x) {
-  try { await Promise.all(['48px Amiri', 'bold 48px Amiri', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣'))); } catch (e) { }
-  const W = 1080, P = 120, c = document.createElement('canvas'), g = c.getContext('2d');
-  const body = tidy(x.text).trim();
-  const paras = body.replace(/\n{3,}/g, '\n\n').split('\n').map(p => { const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => { const b = i % 2 === 1; (b ? part.slice(1, -1) : part).split(/\s+/).filter(Boolean).forEach(w => out.push({ w, b })); }); return out; });
-  const font = (s, b) => `${b ? 'bold ' : ''}${s}px Amiri, serif`;
-  const wrap = (s, width) => {
-    g.font = font(s, false); const sp = g.measureText(' ').width, out = [];
-    for (const ws of paras) {
-      if (!ws.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }
-      let line = [], lw = 0;
-      for (const w of ws) { g.font = font(s, w.b); const ww = g.measureText(w.w).width; if (line.length && lw + sp + ww > width) { out.push(line); line = [w]; lw = ww; } else { lw += (line.length ? sp : 0) + ww; line.push(w); } }
-      if (line.length) out.push(line);
+// a picture of the first tweet in the message, drawn the same way as on the site (square, light)
+// (copied from the site's app.js: twPicText, twPicFont and twImageMake; keep the two in step)
+const TW_PAL = {
+  light: { bg: '#f2f5f4', card: '#ffffff', line: '#d6dfdd', quote: '#e9dcc0', kick: '#a87412', text: '#0f2a2e', by: '#0e5a55', when: '#566b6d', mark: '#0e5a55', dot: '#d39a2c' },
+  dark: { bg: '#0a1c1f', card: '#10292d', line: '#264549', quote: '#4a4128', kick: '#e2b660', text: '#f2ece0', by: '#8fd3c6', when: '#9db1ae', mark: '#14706a', dot: '#e2b660' },
+};
+// the picture's words: links, @names and a cut-off «…» stay on the tweet's page, which travels with the picture
+function twPicText(body) {
+  const link = /https?:\/\/\S+|\bpic\.twitter\.com\/\S+/i.test(body), vid = /youtu\.?be|@YouTube/i.test(body);
+  let t = body.replace(/https?:\/\/\S+|\bpic\.twitter\.com\/\S+/gi, ' ').replace(/(^|[\s(])@\w+/g, '$1')
+    .split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+  if (link) t = t.replace(/(\s*(\.{2,}|…))+$/, '');   // the «…» X adds where it cut the words before a link
+  if (!t) t = body.trim();
+  return { text: t, note: vid ? 'مع مقطع مرئي في صفحة التغريدة' : link ? 'الرابط في صفحة التغريدة' : '' };
+}
+const TW_PIC_FONT = '"Tweet Naskh"';
+let twPicFontP = null;
+// the picture's letters are Noto Naskh Arabic, kept with the site so they always come; they are loaded before anything is drawn
+function twPicFont() {
+  return twPicFontP ||= (async () => {
+    const other = ['48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc').catch(() => { }));
+    try {
+      const faces = [400, 700].map(w => new FontFace('Tweet Naskh', `url(${new URL(`fonts/naskh-arabic-${w}.woff2`, document.baseURI)}) format("woff2")`, { weight: String(w) }));
+      await Promise.all(faces.map(f => f.load()));
+      faces.forEach(f => document.fonts.add(f));
+      await Promise.all(other);
+      return TW_PIC_FONT;
+    } catch (e) { twPicFontP = null; await Promise.all(other); return 'Amiri'; }   // if the letters can't come, the site's own book letters do, and the next picture tries again
+  })();
+}
+async function twImageMake(tw, opt = twPicOpt) {
+  const face = await twPicFont();
+  const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
+  const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
+  const { text, note } = twPicText(tw.body);
+  // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
+  const paras = text.split('\n').map(p => {
+    const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
+      const b = i % 2 === 1, t = b ? part.slice(1, -1) : part;
+      t.split(/\s+/).filter(Boolean).forEach((w, j) => out.push({ w, b, g: !j && out.length && !/^\s/.test(t) && !/\s$/.test(p.split(/(\*[^*\n]+?\*)/)[i - 1] || ' ') }));   // g: glued to the word before, as in «ركعتان*"»
+    }); return out;
+  });
+  const fontOf = (size, b) => `${b ? 700 : 400} ${size}px ${face}, Amiri, serif`;
+  const wrap = (size, width) => {
+    const sp = (x.font = fontOf(size, false), x.measureText(' ').width), out = [];
+    const wd = t => (x.font = fontOf(size, t.b), x.measureText(t.w).width);
+    // a word longer than the whole line (a long name or number) is cut into pieces that fit
+    const cut = (t, room) => {
+      const parts = []; let cur = '';
+      for (const ch of Array.from(t.w)) { const n = cur + ch; if (cur && wd({ w: n, b: t.b }) > room) { parts.push(cur); cur = ch; } else cur = n; }
+      if (cur) parts.push(cur);
+      return parts.map((w, i) => ({ w, b: t.b, g: i ? true : t.g }));
+    };
+    for (const ws0 of paras) {
+      if (!ws0.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }   // keep the tweet's own blank lines, one at most
+      // a list item («• …») that runs on keeps its next lines in line with the words, not the bullet
+      const hang = ws0[0].w === '•' ? wd(ws0[0]) + sp : 0;
+      const ws = ws0.flatMap(t => wd(t) > width - hang ? cut(t, width - hang) : [t]);
+      const start = out.length;
+      let line = [], lw = 0, ind = 0;
+      for (const t of ws) {
+        const w = wd(t), gap = t.g ? 0 : sp;
+        if (line.length && lw + gap + w > width - ind) { line.ind = ind; line.lw = lw; out.push(line); line = [t]; lw = w; ind = hang; }
+        else { lw += (line.length ? gap : 0) + w; line.push(t); }
+      }
+      if (line.length) { line.ind = ind; line.lw = lw; out.push(line); }
+      // no word left alone on a paragraph's last line: it takes one more word from the line above when that fits
+      const n = out.length;
+      if (n - start >= 2 && out[n - 1].length === 1 && out[n - 2].length >= 3) {
+        const prev = out[n - 2], last = out[n - 1], mv = prev[prev.length - 1];
+        const add = wd(mv) + (last[0].g ? 0 : sp);
+        if (last.lw + add <= width - (last.ind || 0)) { prev.pop(); last.unshift(mv); last.lw += add; }
+      }
     }
     while (out.length && !out[out.length - 1].length) out.pop();
     return out;
   };
-  let H = 1080; const top = 250, foot = 230, avail = () => H - foot - 60 - top;
-  let size = 58, lines;
-  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * 1.75 <= avail() || size <= 28) break; }
-  if (lines.length * size * 1.75 > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * 1.75 + foot + 60));
-  const lh = size * 1.75, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);
+  let H = tall ? 1920 : 1080;
+  const LH = 1.8, top = 250, foot = 230 + (note ? 50 : 0), avail = () => H - foot - 60 - top;
+  // short tweets get big letters; long ones smaller, and only past the smallest does the picture grow taller
+  let size = tall ? 84 : 76, lines;
+  const least = tall ? 40 : 36;
+  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * LH <= avail() || size <= least) break; }
+  if (lines.length * size * LH > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * LH + foot + 60));
+  const lh = size * LH, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);   // the words sit in the middle of the space
   c.width = W; c.height = H;
-  g.fillStyle = '#f2f5f4'; g.fillRect(0, 0, W, H);
-  const rr = (x0, y, w, h, r) => { g.beginPath(); g.moveTo(x0 + r, y); g.arcTo(x0 + w, y, x0 + w, y + h, r); g.arcTo(x0 + w, y + h, x0, y + h, r); g.arcTo(x0, y + h, x0, y, r); g.arcTo(x0, y, x0 + w, y, r); g.closePath(); };
-  rr(60, 60, W - 120, H - 120, 36); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#d6dfdd'; g.lineWidth = 2; g.stroke();
-  g.direction = 'rtl'; g.textAlign = 'right';
-  g.save(); g.direction = 'ltr'; g.textAlign = 'left'; g.fillStyle = '#e9dcc0'; g.font = '200px Amiri, serif'; g.fillText('”', P - 20, 250); g.restore();
-  g.fillStyle = '#a87412'; g.font = '500 30px "Readex Pro", sans-serif'; g.fillText('من تغريدات الشيخ', W - P, 175);
-  g.fillStyle = '#0f2a2e';
+  x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
+  const rr = (x0, y, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y); x.arcTo(x0 + w, y, x0 + w, y + h, r); x.arcTo(x0 + w, y + h, x0, y + h, r); x.arcTo(x0, y + h, x0, y, r); x.arcTo(x0, y, x0 + w, y, r); x.closePath(); };
+  rr(60, 60, W - 120, H - 120, 36); x.fillStyle = pal.card; x.fill(); x.strokeStyle = pal.line; x.lineWidth = 2; x.stroke();
+  x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
+  x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.quote; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
+  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
+  x.fillStyle = pal.text;
+  x.save(); x.beginPath(); x.rect(P - 30, top - 20, W - 2 * P + 60, H - foot - top); x.clip();   // nothing can run past the card
   lines.forEach((l, i) => {
-    if (!l.length) return; const y = y0 + size + i * lh;
-    if (!l.some(w => w.b)) { g.font = font(size, false); g.fillText(l.map(w => w.w).join(' '), W - P, y); return; }
-    g.font = font(size, false); const sp = g.measureText(' ').width; let at = W - P;
-    for (const w of l) { g.font = font(size, w.b); g.fillText(w.w, at, y); at -= g.measureText(w.w).width + sp; }
+    if (!l.length) return;
+    const y = y0 + size + i * lh, R = W - P - (l.ind || 0);
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return; }   // the browser orders mixed scripts
+    let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
+    l.forEach((t, j) => { if (j && !t.g) at -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width; });
   });
-  const fy = H - foot;
-  g.strokeStyle = '#d6dfdd'; g.beginPath(); g.moveTo(P, fy); g.lineTo(W - P, fy); g.stroke();
-  g.fillStyle = '#0e5a55'; g.font = '500 30px "Readex Pro", sans-serif'; g.fillText('فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله', W - P, fy + 70);
-  g.fillStyle = '#566b6d'; g.font = '400 28px "Readex Pro", sans-serif'; g.fillText(new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' }).format(new Date(x.date)), W - P, fy + 120);
-  const s = 48, lx = P, ly = fy + 84; rr(lx, ly, s, s, 11); g.fillStyle = '#0e5a55'; g.fill();
+  x.restore();
+  const fy = H - 230;
+  if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 34); }
+  x.strokeStyle = pal.line; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
+  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
+  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
+  // the site's mark and address on the left, level with the date
+  const s = 48, lx = P, ly = fy + 84;
+  rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
-  g.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? g.lineTo(cx + a, cy + b) : g.moveTo(cx + a, cy + b)); g.closePath();
-  g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke();
-  g.beginPath(); g.arc(cx, cy, s * .07, 0, 7); g.fillStyle = '#d39a2c'; g.fill();
-  g.direction = 'ltr'; g.textAlign = 'left'; g.fillStyle = '#566b6d'; g.font = '400 26px "Readex Pro", sans-serif'; g.fillText('sheikhmaheralqahtani.com', lx + s + 16, ly + s / 2 + 9);
+  x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
+  x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke();
+  x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = pal.dot; x.fill();
+  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(tw.site || location.host, lx + s + 16, ly + s / 2 + 9);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
+}
+const HIJRI = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' });
+function picture(x) {
+  return twImageMake({ body: tidy(x.text).trim(), by: 'فضيلة الشيخ ماهر بن ظافر القحطاني حفظه الله', when: HIJRI.format(new Date(x.date)), site: 'sheikhmaheralqahtani.com' }, { theme: 'light', shape: 'square' });
 }
 async function showPicture() {
   const ws = lists().week; if (!ws.length) return;
@@ -187,7 +260,13 @@ async function showPicture() {
 function savePicture() {
   const ws = lists().week; if (!picBlob || !ws.length) return;
   const file = new File([picBlob], `tweet-${ws[0].id}.png`, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(() => { }); return; }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    // the tweet's link goes with the picture, and is copied too for apps that keep only the picture
+    const url = link(ws[0].id), withLink = { files: [file], text: url };
+    navigator.clipboard?.writeText(url).catch(() => { });
+    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).catch(() => { });
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(picBlob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
 }
 async function markSent() {
