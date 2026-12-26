@@ -1109,39 +1109,82 @@ const TW_PAL = {
   light: { bg: '#f2f5f4', card: '#ffffff', line: '#d6dfdd', quote: '#e9dcc0', kick: '#a87412', text: '#0f2a2e', by: '#0e5a55', when: '#566b6d', mark: '#0e5a55', dot: '#d39a2c' },
   dark: { bg: '#0a1c1f', card: '#10292d', line: '#264549', quote: '#4a4128', kick: '#e2b660', text: '#f2ece0', by: '#8fd3c6', when: '#9db1ae', mark: '#14706a', dot: '#e2b660' },
 };
-async function twImageMake(tw, opt = twPicOpt) {
+// the picture's words: links, @names and a cut-off «…» stay on the tweet's page, which travels with the picture
+function twPicText(body) {
+  const link = /https?:\/\/\S+|\bpic\.twitter\.com\/\S+/i.test(body), vid = /youtu\.?be|@YouTube/i.test(body);
+  let t = body.replace(/https?:\/\/\S+|\bpic\.twitter\.com\/\S+/gi, ' ').replace(/(^|[\s(])@\w+/g, '$1')
+    .split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+  if (link) t = t.replace(/(\s*(\.{2,}|…))+$/, '');   // the «…» X adds where it cut the words before a link
+  if (!t) t = body.trim();
+  return { text: t, note: vid ? 'مع مقطع مرئي في صفحة التغريدة' : link ? 'الرابط في صفحة التغريدة' : '' };
+}
+const TW_PIC_FONT = '"Noto Naskh Arabic"';
+async function twPicFont() {
   // the Arabic part of each font (Google serves it apart from the Latin one, so it's asked for by its letters)
-  try { await Promise.all(['48px Amiri', 'bold 48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc'))); } catch (e) { }
+  const want = ['400 48px ' + TW_PIC_FONT, '700 48px ' + TW_PIC_FONT, '48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'];
+  const ready = () => document.fonts.check('400 48px ' + TW_PIC_FONT, 'من') && document.fonts.check('700 48px ' + TW_PIC_FONT, 'من');
+  for (let i = 0; i < 2 && !ready(); i++) {
+    try { await Promise.all(want.map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc'))); } catch (e) { }
+    if (!ready()) await new Promise(r => setTimeout(r, 800));
+  }
+  return ready() ? TW_PIC_FONT : 'Amiri';   // if the new letters can't come, the site's own book letters do
+}
+async function twImageMake(tw, opt = twPicOpt) {
+  const face = await twPicFont();
   const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
   const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
+  const { text, note } = twPicText(tw.body);
   // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
-  const paras = tw.body.replace(/\n{3,}/g, '\n\n').split('\n').map(p => {
+  const paras = text.split('\n').map(p => {
     const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
       const b = i % 2 === 1, t = b ? part.slice(1, -1) : part;
       t.split(/\s+/).filter(Boolean).forEach((w, j) => out.push({ w, b, g: !j && out.length && !/^\s/.test(t) && !/\s$/.test(p.split(/(\*[^*\n]+?\*)/)[i - 1] || ' ') }));   // g: glued to the word before, as in «ركعتان*"»
     }); return out;
   });
-  const fontOf = (size, b) => `${b ? 'bold ' : ''}${size}px Amiri, serif`;
+  const fontOf = (size, b) => `${b ? 700 : 400} ${size}px ${face}, Amiri, serif`;
   const wrap = (size, width) => {
     const sp = (x.font = fontOf(size, false), x.measureText(' ').width), out = [];
     const wd = t => (x.font = fontOf(size, t.b), x.measureText(t.w).width);
-    for (const ws of paras) {
-      if (!ws.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }   // keep the tweet's own blank lines, one at most
+    // a word longer than the whole line (a long name or number) is cut into pieces that fit
+    const cut = (t, room) => {
+      const parts = []; let cur = '';
+      for (const ch of Array.from(t.w)) { const n = cur + ch; if (cur && wd({ w: n, b: t.b }) > room) { parts.push(cur); cur = ch; } else cur = n; }
+      if (cur) parts.push(cur);
+      return parts.map((w, i) => ({ w, b: t.b, g: i ? true : t.g }));
+    };
+    for (const ws0 of paras) {
+      if (!ws0.length) { if (out.length && out[out.length - 1].length) out.push([]); continue; }   // keep the tweet's own blank lines, one at most
       // a list item («• …») that runs on keeps its next lines in line with the words, not the bullet
-      const hang = ws[0].w === '•' ? wd(ws[0]) + sp : 0;
+      const hang = ws0[0].w === '•' ? wd(ws0[0]) + sp : 0;
+      const ws = ws0.flatMap(t => wd(t) > width - hang ? cut(t, width - hang) : [t]);
+      const start = out.length;
       let line = [], lw = 0, ind = 0;
-      for (const t of ws) { const w = wd(t), gap = t.g ? 0 : sp; if (line.length && lw + gap + w > width - ind) { line.ind = ind; out.push(line); line = [t]; lw = w; ind = hang; } else { lw += (line.length ? gap : 0) + w; line.push(t); } }
-      if (line.length) { line.ind = ind; out.push(line); }
+      for (const t of ws) {
+        const w = wd(t), gap = t.g ? 0 : sp;
+        if (line.length && lw + gap + w > width - ind) { line.ind = ind; line.lw = lw; out.push(line); line = [t]; lw = w; ind = hang; }
+        else { lw += (line.length ? gap : 0) + w; line.push(t); }
+      }
+      if (line.length) { line.ind = ind; line.lw = lw; out.push(line); }
+      // no word left alone on a paragraph's last line: it takes one more word from the line above when that fits
+      const n = out.length;
+      if (n - start >= 2 && out[n - 1].length === 1 && out[n - 2].length >= 3) {
+        const prev = out[n - 2], last = out[n - 1], mv = prev[prev.length - 1];
+        const add = wd(mv) + (last[0].g ? 0 : sp);
+        if (last.lw + add <= width - (last.ind || 0)) { prev.pop(); last.unshift(mv); last.lw += add; }
+      }
     }
     while (out.length && !out[out.length - 1].length) out.pop();
     return out;
   };
   let H = tall ? 1920 : 1080;
-  const top = 250, foot = 230, avail = () => H - foot - 60 - top;
-  let size = tall ? 66 : 58, lines;
-  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * 1.75 <= avail() || size <= 28) break; }
-  if (lines.length * size * 1.75 > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * 1.75 + foot + 60));
-  const lh = size * 1.75, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);   // the words sit in the middle of the space
+  const LH = 1.8, top = 250, foot = 230 + (note ? 50 : 0), avail = () => H - foot - 60 - top;
+  // short tweets get big letters; long ones smaller, and only past the smallest does the picture grow taller
+  let size = tall ? 84 : 76, lines;
+  const least = tall ? 40 : 36;
+  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * LH <= avail() || size <= least) break; }
+  if (lines.length * size * LH > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * LH + foot + 60));
+  const lh = size * LH, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);   // the words sit in the middle of the space
   c.width = W; c.height = H;
   x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
   const rr = (x0, y, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y); x.arcTo(x0 + w, y, x0 + w, y + h, r); x.arcTo(x0 + w, y + h, x0, y + h, r); x.arcTo(x0, y + h, x0, y, r); x.arcTo(x0, y, x0 + w, y, r); x.closePath(); };
@@ -1150,14 +1193,17 @@ async function twImageMake(tw, opt = twPicOpt) {
   x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.quote; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
   x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
   x.fillStyle = pal.text;
+  x.save(); x.beginPath(); x.rect(P - 30, top - 20, W - 2 * P + 60, H - foot - top); x.clip();   // nothing can run past the card
   lines.forEach((l, i) => {
     if (!l.length) return;
     const y = y0 + size + i * lh, R = W - P - (l.ind || 0);
-    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map(t => t.w).join(' '), R, y); return; }   // the browser orders mixed scripts
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return; }   // the browser orders mixed scripts
     let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
     l.forEach((t, j) => { if (j && !t.g) at -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width; });
   });
-  const fy = H - foot;
+  x.restore();
+  const fy = H - 230;
+  if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 34); }
   x.strokeStyle = pal.line; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
   x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
   if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
@@ -1168,7 +1214,7 @@ async function twImageMake(tw, opt = twPicOpt) {
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
   x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke();
   x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = pal.dot; x.fill();
-  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(location.host, lx + s + 16, ly + s / 2 + 9);
+  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(tw.site || location.host, lx + s + 16, ly + s / 2 + 9);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
 }
 // the phone's share menu gets the picture with the tweet's link, so WhatsApp can show both; a computer saves the file
@@ -1177,8 +1223,10 @@ async function twImageSave(tw) {
   const file = twImageFile(tw, blob);
   twShared(tw, 'img');
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    const withLink = { files: [file], text: twUrlFor(tw, 'img') };
-    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => twShareClose()).catch(() => { });
+    // the link goes with the picture; some apps (WhatsApp on iPhone) keep only the picture, so the link is also copied to paste under it
+    const url = twUrlFor(tw, 'img'), withLink = { files: [file], text: url };
+    navigator.clipboard?.writeText(url).catch(() => { });
+    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => { twShareClose(); toast('نُسخ رابط التغريدة أيضاً، الصقه تحت الصورة إن لم يظهر'); }).catch(() => { });
     return;
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
