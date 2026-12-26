@@ -143,16 +143,20 @@ function twPicText(body) {
   if (!t) t = body.trim();
   return { text: t, note: vid ? 'مع مقطع مرئي في صفحة التغريدة' : link ? 'الرابط في صفحة التغريدة' : '' };
 }
-const TW_PIC_FONT = '"Noto Naskh Arabic"';
-async function twPicFont() {
-  // the Arabic part of each font (Google serves it apart from the Latin one, so it's asked for by its letters)
-  const want = ['400 48px ' + TW_PIC_FONT, '700 48px ' + TW_PIC_FONT, '48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'];
-  const ready = () => document.fonts.check('400 48px ' + TW_PIC_FONT, 'من') && document.fonts.check('700 48px ' + TW_PIC_FONT, 'من');
-  for (let i = 0; i < 2 && !ready(); i++) {
-    try { await Promise.all(want.map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc'))); } catch (e) { }
-    if (!ready()) await new Promise(r => setTimeout(r, 800));
-  }
-  return ready() ? TW_PIC_FONT : 'Amiri';   // if the new letters can't come, the site's own book letters do
+const TW_PIC_FONT = '"Tweet Naskh"';
+let twPicFontP = null;
+// the picture's letters are Noto Naskh Arabic, kept with the site so they always come; they are loaded before anything is drawn
+function twPicFont() {
+  return twPicFontP ||= (async () => {
+    const other = ['48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc').catch(() => { }));
+    try {
+      const faces = [400, 700].map(w => new FontFace('Tweet Naskh', `url(${new URL(`fonts/naskh-arabic-${w}.woff2`, document.baseURI)}) format("woff2")`, { weight: String(w) }));
+      await Promise.all(faces.map(f => f.load()));
+      faces.forEach(f => document.fonts.add(f));
+      await Promise.all(other);
+      return TW_PIC_FONT;
+    } catch (e) { twPicFontP = null; await Promise.all(other); return 'Amiri'; }   // if the letters can't come, the site's own book letters do, and the next picture tries again
+  })();
 }
 async function twImageMake(tw, opt = twPicOpt) {
   const face = await twPicFont();
