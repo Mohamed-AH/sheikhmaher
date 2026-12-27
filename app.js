@@ -1058,8 +1058,11 @@ function twShareOpen(tw, from, pic) {
   twSh = tw; twShFrom = from; twShImg = {};
   const enc = encodeURIComponent;
   el.querySelector('.tw-sheet-q').textContent = twSnip(tw.body, 140);
-  // WhatsApp makes the link tappable and shows the tweet's preview picture above it (og/t/<id>.jpg on the tweet's page)
-  el.querySelector('[data-sh="wa"]').href = el.querySelector('[data-sh="wa2"]').href = 'https://wa.me/?text=' + enc(tw.full + '\n' + twUrlFor(tw, 'wa'));
+  // WhatsApp makes the link tappable and shows the preview of the first link in a message, so the tweet's own link is
+  // the only one: its page has the tweet's preview picture (og/t/<id>.jpg) and any video or link the tweet carried
+  const words = twPicText(tw.body).text.replace(/\*([^*\n]+?)\*/g, '*$1*');
+  el.querySelector('[data-sh="wa"]').href = el.querySelector('[data-sh="wa2"]').href =
+    'https://wa.me/?text=' + enc(`${words}\n\n— ${tw.by}${tw.when ? '، ' + tw.when : ''}\n${twUrlFor(tw, 'wa')}`);
   el.querySelector('[data-sh="x"]').href = 'https://x.com/intent/post?text=' + enc(twSnip(tw.body, 200) + '\n— الشيخ ماهر القحطاني') + '&url=' + enc(twUrlFor(tw, 'x'));
   el.querySelector('[data-sh="tg"]').href = 'https://t.me/share/url?url=' + enc(twUrlFor(tw, 'tg')) + '&text=' + enc(tw.full);
   el.querySelector('[data-sh="more"]').hidden = !navigator.share;
