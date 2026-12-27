@@ -1116,8 +1116,9 @@ async function twImageShow(tw) {
   const how = twPicHow(tw, blob);
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(blob); wait.hidden = true;
-  go.textContent = how === 'share' ? (twIOS() ? 'شارك الصورة وانسخ الرابط' : 'شارك الصورة') : how === 'copy' ? 'انسخ الصورة لواتساب' : 'حفظ الصورة'; go.disabled = false;
-  el.querySelector('.tw-pic-tip').textContent = how === 'share' && twIOS() ? TW_PIC_TIP_IOS : TW_PIC_TIP;
+  const many = twPicCaption(tw).includes('\n');
+  go.textContent = how === 'share' ? (twIOS() ? (many ? 'شارك الصورة وانسخ الروابط' : 'شارك الصورة وانسخ الرابط') : 'شارك الصورة') : how === 'copy' ? 'انسخ الصورة لواتساب' : 'حفظ الصورة'; go.disabled = false;
+  el.querySelector('.tw-pic-tip').textContent = how === 'share' && twIOS() ? TW_PIC_TIP_IOS(many) : TW_PIC_TIP;
   el.querySelector('[data-sh="wa2"]').focus();
 }
 function twShareClose() {
@@ -1259,15 +1260,21 @@ function twPicHow(tw, blob) {
 // WhatsApp on iPhone keeps only the picture from the share menu and drops the link beside it
 const twIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const TW_PIC_TIP = 'في واتساب يظهر الرابط ومعه صورة التغريدة، ويفتح بلمسة';
-const TW_PIC_TIP_IOS = 'واتساب على الآيفون يرسل الصورة وحدها، فننسخ لك الرابط لتلصقه في خانة التعليق قبل الإرسال. أو استعمل «أرسل إلى واتساب» ليصل الرابط بصورته.';
+const TW_PIC_TIP_IOS = many => `واتساب على الآيفون يرسل الصورة وحدها، فننسخ لك ${many ? 'روابط التغريدة لتلصقها' : 'رابط التغريدة لتلصقه'} في خانة التعليق قبل الإرسال. أو استعمل «أرسل إلى واتساب» ليصل الرابط بصورته.`;
+// the words that go under the picture: the links the tweet carried (a video, an article), then the tweet's page
+function twPicCaption(tw) {
+  const own = (tw.body.match(/https?:\/\/[^\s"'<>]+/gi) || []).map(u => u.replace(/[.,،؛:!?)\]»…]+$/, ''))
+    .filter((u, i, a) => u && a.indexOf(u) === i && !/^https?:\/\/(www\.)?(x|twitter)\.com\/[^/]+\/status\//i.test(u));
+  return [...own, twUrlFor(tw, 'img')].join('\n');
+}
 async function twImageSave(tw) {
   // copy the link now, while the tap still counts, so it's ready to paste under the picture
-  if (twTouch()) navigator.clipboard?.writeText(twUrlFor(tw, 'img')).catch(() => { });
+  if (twTouch()) navigator.clipboard?.writeText(twPicCaption(tw)).catch(() => { });
   let blob; try { blob = await twImageGet(tw); } catch (e) { return; }
   const file = twImageFile(tw, blob), how = twPicHow(tw, blob);
   twShared(tw, 'img');
   if (how === 'copy') {
-    const wa = window.open('https://wa.me/?text=' + encodeURIComponent(twUrlFor(tw, 'img')), '_blank', 'noopener');
+    const wa = window.open('https://wa.me/?text=' + encodeURIComponent(twPicCaption(tw)), '_blank', 'noopener');
     navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       .then(() => { toast(wa === null ? 'نُسخت الصورة، الصقها في واتساب مع الرابط' : 'نُسخت الصورة. في واتساب الصقها (Ctrl+V) مع الرابط'); twShareClose(); })
       .catch(() => twImageDownload(blob, file.name));
@@ -1275,8 +1282,8 @@ async function twImageSave(tw) {
   }
   if (how === 'share') {
     // the link goes with the picture; some apps (WhatsApp on iPhone) keep only the picture, so the link is also copied to paste under it
-    const url = twUrlFor(tw, 'img'), withLink = { files: [file], text: url };
-    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => { twShareClose(); toast('نُسخ رابط التغريدة أيضاً، الصقه تحت الصورة إن لم يظهر'); }).catch(() => { });
+    const withLink = { files: [file], text: twPicCaption(tw) };
+    navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => { twShareClose(); toast('نُسخ ما تحت الصورة أيضاً، الصقه إن لم يظهر'); }).catch(() => { });
     return;
   }
   twImageDownload(blob, file.name);
