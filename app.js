@@ -1029,7 +1029,7 @@ function twShareOpen(tw, from, pic) {
           <div class="seg" role="group" aria-label="لون الصورة"><button type="button" data-pico="theme:light">فاتحة</button><button type="button" data-pico="theme:dark">داكنة</button></div>
         </div>
         <div class="tw-pic-frame"><img alt="صورة التغريدة"><span class="tw-pic-wait" hidden>جارٍ التحضير…</span></div>
-        <p class="tw-pic-tip">في واتساب يظهر الرابط ومعه صورة التغريدة، ويفتح بلمسة</p>
+        <p class="tw-pic-tip"></p>
         <div class="tw-sheet-picacts"><a class="btn primary" data-sh="wa2" target="_blank" rel="noopener">${SH_ICO.wa}<span>أرسل إلى واتساب</span></a><button class="btn" type="button" data-sh="picgo"></button><button class="btn ghost" type="button" data-sh="back"></button></div></div></div></div>`);
     el = $('#twSheet');
     el.addEventListener('click', e => {
@@ -1110,12 +1110,14 @@ async function twImageShow(tw) {
   const img = el.querySelector('.tw-sheet-pic img'), wait = el.querySelector('.tw-pic-wait'), go = el.querySelector('[data-sh="picgo"]');
   el.querySelector('.tw-pic-frame').dataset.shape = twPicOpt.shape;
   wait.hidden = false; wait.textContent = 'جارٍ التحضير…'; go.disabled = true;
+  el.querySelector('.tw-pic-tip').textContent = TW_PIC_TIP;
   let blob; try { blob = await twImageGet(tw); } catch (e) { wait.textContent = 'تعذّر تحضير الصورة'; return; }
   if (twSh !== tw) return;
   const how = twPicHow(tw, blob);
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(blob); wait.hidden = true;
-  go.textContent = how === 'share' ? 'شارك الصورة' : how === 'copy' ? 'انسخ الصورة لواتساب' : 'حفظ الصورة'; go.disabled = false;
+  go.textContent = how === 'share' ? (twIOS() ? 'شارك الصورة وانسخ الرابط' : 'شارك الصورة') : how === 'copy' ? 'انسخ الصورة لواتساب' : 'حفظ الصورة'; go.disabled = false;
+  el.querySelector('.tw-pic-tip').textContent = how === 'share' && twIOS() ? TW_PIC_TIP_IOS : TW_PIC_TIP;
   el.querySelector('[data-sh="wa2"]').focus();
 }
 function twShareClose() {
@@ -1254,7 +1256,13 @@ function twPicHow(tw, blob) {
   if (navigator.clipboard?.write && window.ClipboardItem) return 'copy';
   return 'save';
 }
+// WhatsApp on iPhone keeps only the picture from the share menu and drops the link beside it
+const twIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const TW_PIC_TIP = 'في واتساب يظهر الرابط ومعه صورة التغريدة، ويفتح بلمسة';
+const TW_PIC_TIP_IOS = 'واتساب على الآيفون يرسل الصورة وحدها، فننسخ لك الرابط لتلصقه في خانة التعليق قبل الإرسال. أو استعمل «أرسل إلى واتساب» ليصل الرابط بصورته.';
 async function twImageSave(tw) {
+  // copy the link now, while the tap still counts, so it's ready to paste under the picture
+  if (twTouch()) navigator.clipboard?.writeText(twUrlFor(tw, 'img')).catch(() => { });
   let blob; try { blob = await twImageGet(tw); } catch (e) { return; }
   const file = twImageFile(tw, blob), how = twPicHow(tw, blob);
   twShared(tw, 'img');
@@ -1268,7 +1276,6 @@ async function twImageSave(tw) {
   if (how === 'share') {
     // the link goes with the picture; some apps (WhatsApp on iPhone) keep only the picture, so the link is also copied to paste under it
     const url = twUrlFor(tw, 'img'), withLink = { files: [file], text: url };
-    navigator.clipboard?.writeText(url).catch(() => { });
     navigator.share(navigator.canShare(withLink) ? withLink : { files: [file] }).then(() => { twShareClose(); toast('نُسخ رابط التغريدة أيضاً، الصقه تحت الصورة إن لم يظهر'); }).catch(() => { });
     return;
   }
