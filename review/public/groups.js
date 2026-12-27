@@ -150,7 +150,10 @@ function twPicFont() {
   return twPicFontP ||= (async () => {
     const other = ['48px Amiri', '600 40px "Reem Kufi"', '400 28px "Readex Pro"', '500 30px "Readex Pro"'].map(f => document.fonts.load(f, 'من تغريدات الشيخ ١٢٣ abc').catch(() => { }));
     try {
-      const faces = [400, 700].map(w => new FontFace('Tweet Naskh', `url(${new URL(`fonts/naskh-arabic-${w}.woff2`, document.baseURI)}) format("woff2")`, { weight: String(w) }));
+      // the Arabic letters, and the Latin part for digits and marks such as ( ) « » …
+      const src = (p, w) => `url(${new URL(`fonts/naskh-${p}-${w}.woff2`, document.baseURI)}) format("woff2")`;
+      const faces = [400, 700].flatMap(w => [new FontFace('Tweet Naskh', src('arabic', w), { weight: String(w) }),
+        new FontFace('Tweet Naskh', src('latin', w), { weight: String(w), unicodeRange: 'U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212' })]);
       await Promise.all(faces.map(f => f.load()));
       faces.forEach(f => document.fonts.add(f));
       await Promise.all(other);

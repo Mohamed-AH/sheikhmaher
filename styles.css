@@ -577,6 +577,13 @@ html.tw-sheet-open { overflow: hidden; }
 .tw-pic-wait { color: var(--muted); }
 .tw-pic-wait[hidden] { display: none; }
 .tw-sheet-picacts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.tw-sheet-picacts .btn { display: inline-flex; align-items: center; gap: 8px; }
+.tw-sheet-picacts .btn svg { width: 20px; height: 20px; }
+.tw-sheet-picacts .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.tw-pic-tip { margin: 0 0 10px; text-align: center; color: var(--muted); font-size: .86rem; }
+/* the sheet scrolls inside itself on a short screen, and a swipe never reaches the page behind it */
+.tw-sheet { overscroll-behavior: contain; }
+.tw-sheet-box { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
 /* new tweets: a marker on the tweets link with the count since this browser's last look, «جديد الشيخ», and «جديد» on a card */
 a[data-nav="tweets"] { position: relative; }
