@@ -336,19 +336,17 @@ if TWD['tweets']:
     def gdate(iso):  # the Gregorian date in Makkah time; the app adds the Hijri date beside it
         d = datetime.fromisoformat(iso.replace('Z', '+00:00')) + timedelta(hours=3)
         return f'{N(d.day).replace("٬", "")} {GMONTHS[d.month - 1]} {str(d.year).translate(AR)}'
-    ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'
+    ICON_WA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 18.8z"/><path d="M9 9.5c.3 2 2.2 4.2 4.6 4.9l1.2-1.2 1.6.8c-.3 1.2-1.3 1.8-2.5 1.6-3-.6-5.6-3.3-6-6.3-.1-1.1.5-2 1.6-2.3l.8 1.6z" fill="currentColor" stroke="none"/></svg>'
     ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>'
     BOLD = re.compile(r'\*([^*\n]+?)\*')   # tools/tweets_publish.py leaves stars only around bold words
     plain = lambda text: BOLD.sub(r'\1', text)
-    ICON_PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>'
     def tweet_html(t, acts=True):
         tid, date, text, tps = t[0], t[1], t[2], t[3]
         return (f'<article class="tweet{" feat" if t[4] else ""}"><p class="tw-text" dir="auto">{BOLD.sub(r"<b>\1</b>", e(text))}</p><div class="tw-foot">'
                 f'<a class="tw-date" href="tweet/{e(tid)}/" data-twd="{e(date)}"><span class="g">{gdate(date)}</span></a><div class="tw-topics">'
                 + ''.join(f'<a class="tw-topic" href="tweets/{e(k)}/">{e(TITLE[k])}</a>' for k in tps if k in TITLE) + '</div>'
-                + (f'<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="{e(tid)}" aria-label="نسخ التغريدة" title="نسخ">{ICON_COPY}</button>'
-                f'<button class="icon-btn tw-picbtn" type="button" data-twpic="{e(tid)}" aria-label="التغريدة صورةً" title="صورة">{ICON_PIC}<span class="lbl" aria-hidden="true">صورة</span></button>'
-                f'<button class="icon-btn tw-sharebtn" type="button" data-twshare="{e(tid)}" aria-label="مشاركة التغريدة" title="مشاركة">{ICON_SHARE}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>' if acts else '') + '</div></article>')
+                + (f'<div class="tw-acts"><button class="tw-btn tw-wabtn" type="button" data-twwa="{e(tid)}">{ICON_WA}<span>واتساب</span></button>'
+                f'<button class="tw-btn tw-sharebtn" type="button" data-twshare="{e(tid)}">{ICON_SHARE}<span>مشاركة</span></button></div>' if acts else '') + '</div></article>')
     tabs = lambda on: ('<nav class="tw-tabs" aria-label="عرض التغريدات">' + ''.join(f'<a href="{p}"' + (' aria-current="page"' if k == on else '') + f'>{n}</a>'
                        for k, p, n in [('home', 'tweets/', 'فائدة اليوم'), ('topic', f'tweets/{TOPICS[0]["key"]}/', 'حسب الموضوع'), ('time', 'tweets/time/', 'على مرّ السنين')]) + '</nav>')
     byline = f'<p class="byline sheikh">من حساب فضيلة الشيخ <b>ماهر بن ظافر القحطاني</b> حفظه الله على منصة <bdi>X</bdi> · <span class="num">{N(len(TWD["tweets"]))}</span> تغريدة</p>'

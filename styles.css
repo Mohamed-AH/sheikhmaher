@@ -555,16 +555,13 @@ html.tw-sheet-open { overflow: hidden; }
 .tw-sheet-grid button[hidden] { display: none; }
 .tw-sheet-grid svg { width: 26px; height: 26px; color: var(--brand); }
 @media (min-width: 700px) { .tw-sheet { align-items: center; } .tw-sheet-box { border-radius: 20px; } }
-/* the share button says so on a single tweet and on «فائدة اليوم», where sharing is most likely */
-.tw-sharebtn .lbl { display: none; }
-.tweets.one .tw-sharebtn, .tw-daily .tw-sharebtn { width: auto; padding: 0 14px; gap: 8px; background: var(--brand); border-color: var(--brand); color: var(--surface); }
-.tweets.one .tw-sharebtn svg, .tw-daily .tw-sharebtn svg { margin: 0; }
-.tweets.one .tw-sharebtn .lbl, .tw-daily .tw-sharebtn .lbl { display: inline; font-size: .92rem; }
-/* «صورة»: the tweet as a picture in one tap; it says so where «مشاركة» does */
-.tw-picbtn .lbl { display: none; }
-.tweets.one .tw-picbtn, .tw-daily .tw-picbtn { width: auto; padding: 0 14px; gap: 8px; color: var(--brand); border-color: var(--brand); }
-.tweets.one .tw-picbtn svg, .tw-daily .tw-picbtn svg { margin: 0; }
-.tweets.one .tw-picbtn .lbl, .tw-daily .tw-picbtn .lbl { display: inline; font-size: .92rem; }
+/* under every tweet, with words: «واتساب» straight to WhatsApp, «مشاركة» for everything else */
+.tw-btn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--brand); background: var(--surface); color: var(--brand); font: inherit; font-size: .92rem; cursor: pointer; flex: none; }
+.tw-btn svg { width: 20px; height: 20px; display: block; flex: none; }
+.tw-btn.tw-wabtn { background: #0b7a55; border-color: #0b7a55; color: #fff; }
+.tw-btn:hover { filter: brightness(1.06); }
+.tw-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 380px) { .tw-btn { padding: 0 11px; } }
 .tw-text b { font-weight: 700; }
 .tw-sheet-q[hidden], .tw-sheet-grid[hidden], .tw-sheet-pic[hidden] { display: none; }
 .tw-pic-opts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
