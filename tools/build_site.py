@@ -123,7 +123,7 @@ CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.
        "img-src 'self' data: blob: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
        "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev" + (" " + re.sub(r'^(https://[^/]+).*$', r'\1', STATS_URL) if STATS_URL else "") + "; object-src 'none'; base-uri 'self'; form-action 'self'")
 
-def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website', og_image=None, og_alt=None):
+def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_type='website', og_image=None, og_alt=None, og_size=(1200, 630)):
     url = SITE + path if SITE else ''
     full_title = f'{title} | {SITE_NAME}' if title else SITE_NAME
     ld = []
@@ -153,8 +153,8 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_
         f'<meta property="og:description" content="{e(desc)}">', '<meta name="twitter:card" content="summary_large_image">',
     ]
     if url: head += [f'<meta property="og:url" content="{e(url)}">', f'<meta property="og:image" content="{e(SITE)}{og_image or "og.png"}">',
-                     '<meta property="og:image:type" content="image/png">', '<meta property="og:image:width" content="1200">',
-                     '<meta property="og:image:height" content="630">', f'<meta property="og:image:alt" content="{e(og_alt or SITE_NAME)}">',
+                     f'<meta property="og:image:type" content="image/{"jpeg" if (og_image or "").endswith(".jpg") else "png"}">',
+                     f'<meta property="og:image:width" content="{og_size[0]}">', f'<meta property="og:image:height" content="{og_size[1]}">', f'<meta property="og:image:alt" content="{e(og_alt or SITE_NAME)}">',
                      f'<meta name="twitter:image" content="{e(SITE)}{og_image or "og.png"}">', f'<meta name="twitter:title" content="{e(title or SITE_NAME)}">',
                      f'<meta name="twitter:description" content="{e(desc)}">']
     for x in ld: head.append('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>')
@@ -326,6 +326,10 @@ if TWD['tweets']:
     def og_for(k=None):  # the link-preview picture for the tweets pages, if tools/make_tweet_cards.py made it
         n = f'og/tweets-{k}.png' if k else 'og/tweets.png'
         return n if os.path.exists(os.path.join(ROOT, n)) else None
+    def tw_og(tid, top):  # the tweet's own preview picture (tools/make_tweet_previews.py), else its topic's
+        own = f'og/t/{tid}.jpg'
+        if os.path.exists(os.path.join(ROOT, own)): return dict(og_image=own, og_alt='من تغريدات الشيخ ماهر القحطاني', og_size=(900, 473))
+        return dict(og_image=og_for(top), og_alt=TITLE[top] if top else 'تغريدات الشيخ')
     def gdate(iso):  # the Gregorian date in Makkah time; the app adds the Hijri date beside it
         d = datetime.fromisoformat(iso.replace('Z', '+00:00')) + timedelta(hours=3)
         return f'{N(d.day).replace("٬", "")} {GMONTHS[d.month - 1]} {str(d.year).translate(AR)}'
@@ -404,7 +408,7 @@ if TWD['tweets']:
               'author': {'@type': 'Person', 'name': 'ماهر بن ظافر القحطاني', 'url': X_URL},
               'about': [TITLE[k] for k in tps if k in TITLE] or None}
         ld = {k: v for k, v in ld.items() if v is not None}
-        page(path, snippet(flat, 60), snippet(flat, 155), body, crumbs=crw, noindex=not keep, extra_ld=ld, og_type='article', og_image=og_for(top), og_alt=TITLE[top] if top else 'تغريدات الشيخ')
+        page(path, snippet(flat, 60), snippet(flat, 155), body, crumbs=crw, noindex=not keep, extra_ld=ld, og_type='article', **tw_og(tid, top))
         if keep:
             indexed += 1
             sitemap.append((path, .5 if f else .4, date[:10]))
