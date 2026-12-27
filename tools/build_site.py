@@ -164,7 +164,10 @@ def page(path, title, desc, body, crumbs=None, noindex=False, extra_ld=None, og_
     doc = doc.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + base_tag, 1)  # <base> must precede every relative URL
     doc = re.sub(r'<title>.*?</title>', f'<title>{e(full_title)}</title>', doc, count=1, flags=re.S)
     doc = re.sub(r'<meta name="description" content="[^"]*">', f'<meta name="description" content="{e(desc)}">', doc, count=1)
-    doc = main_re.sub(lambda m: f'<main id="app" tabindex="-1" data-prerendered="1">{body}</main>', doc, count=1)
+    # the not-found page isn't marked as drawn: the app then routes the address itself, so a page the server can't find
+    # (a tweet newer than the deployed pages, or a stale cached 404) still opens from the data
+    pre = '' if path == '404.html' else ' data-prerendered="1"'
+    doc = main_re.sub(lambda m: f'<main id="app" tabindex="-1"{pre}>{body}</main>', doc, count=1)
     dest = os.path.join(OUT, path, 'index.html') if not path.endswith('.html') else os.path.join(OUT, path)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     open(dest, 'w', encoding='utf-8').write(doc)
