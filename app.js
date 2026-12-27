@@ -773,11 +773,11 @@ function twHL(text, terms) {
   return out + (open ? '</mark>' : '');
 }
 const ICO = {
-  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
-  pic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 18.8z"/><path d="M9 9.5c.3 2 2.2 4.2 4.6 4.9l1.2-1.2 1.6.8c-.3 1.2-1.3 1.8-2.5 1.6-3-.6-5.6-3.3-6-6.3-.1-1.1.5-2 1.6-2.3l.8 1.6z" fill="currentColor" stroke="none"/></svg>',
 };
-const twActs = t => `<div class="tw-acts"><button class="icon-btn" type="button" data-twcopy="${esc(t.id)}" aria-label="نسخ التغريدة" title="نسخ">${ICO.copy}</button><button class="icon-btn tw-picbtn" type="button" data-twpic="${esc(t.id)}" aria-label="التغريدة صورةً" title="صورة">${ICO.pic}<span class="lbl" aria-hidden="true">صورة</span></button><button class="icon-btn tw-sharebtn" type="button" data-twshare="${esc(t.id)}" aria-label="مشاركة التغريدة" title="مشاركة">${ICO.share}<span class="lbl" aria-hidden="true">مشاركة</span></button></div>`;
+// under every tweet: «واتساب» sends it straight to WhatsApp, «مشاركة» holds everything else
+const twActs = t => `<div class="tw-acts"><button class="tw-btn tw-wabtn" type="button" data-twwa="${esc(t.id)}">${ICO.wa}<span>واتساب</span></button><button class="tw-btn tw-sharebtn" type="button" data-twshare="${esc(t.id)}">${ICO.share}<span>مشاركة</span></button></div>`;
 const twTopics = t => `<div class="tw-topics">${t.topics.map(k => twTopic(k) ? `<a class="tw-topic" href="#tw-${esc(k)}">${esc(twTopic(k).t)}</a>` : '').join('')}</div>`;
 function tweetCard(t, terms = []) {
   return `<article class="tweet${t.f ? ' feat' : ''}">${twIsNew(t.id) ? '<span class="tw-newtag">جديد</span>' : ''}<p class="tw-text" dir="auto">${twBold(twHL(t.text, terms))}</p>
@@ -915,12 +915,13 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('click', e => {
   const y = e.target.closest('button[data-twyear]'); if (y) { twYear = Number(y.dataset.twyear); route(); return; }
-  const b = e.target.closest('button[data-twcopy],button[data-twshare],button[data-twpic]'); if (!b) return;
-  const tw = twFromCard(b.dataset.twcopy || b.dataset.twshare || b.dataset.twpic, b.closest('article')); if (!tw) return;
+  const b = e.target.closest('button[data-twwa],button[data-twshare]'); if (!b) return;
+  const tw = twFromCard(b.dataset.twwa || b.dataset.twshare, b.closest('article')); if (!tw) return;
   if (b.dataset.twshare) { twShareOpen(tw, b); return; }
-  if (b.dataset.twpic) { twShareOpen(tw, b, true); return; }
-  twTrack('copy', tw.id);
-  twCopy(tw.full + '\n' + twUrlFor(tw, 'link'), 'نُسخت التغريدة');
+  // straight to WhatsApp, opened in the tap itself so no browser blocks it; where a new tab is refused, this tab goes
+  twShared(tw, 'wa');
+  const href = twWaHref(tw);
+  if (!window.open(href, '_blank', 'noopener')) location.href = href;
 });
 
 // ---------- anonymous counts for the whole site ----------
@@ -995,19 +996,22 @@ function twFromCard(id, card) {
   return { id, body, when, by, url: twLink({ id }), full: `${body}\n\n— ${by}${when ? '، ' + when : ''}` };
 }
 const twUrlFor = (tw, ch) => tw.url + (tw.url.includes('?') ? '&' : '?') + 's=' + ch;
+// WhatsApp makes the link tappable and shows the preview of the first link in a message, so the tweet's own link is
+// the only one: its page has the tweet's preview picture (og/t/<id>.jpg) and any video or link the tweet carried
+const twWaHref = tw => 'https://wa.me/?text=' + encodeURIComponent(`${twPicText(tw.body).text}\n\n— ${tw.by}${tw.when ? '، ' + tw.when : ''}\n${twUrlFor(tw, 'wa')}`);
 function twShared(tw, ch) { twTrack('share', ch); twTrack('shared', tw.id); }
 function twCopy(text, done) { navigator.clipboard.writeText(text).then(() => toast(done)).catch(() => toast('تعذّر النسخ')); }
 const SH_ICO = {
-  wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 18.8z"/><path d="M9 9.5c.3 2 2.2 4.2 4.6 4.9l1.2-1.2 1.6.8c-.3 1.2-1.3 1.8-2.5 1.6-3-.6-5.6-3.3-6-6.3-.1-1.1.5-2 1.6-2.3l.8 1.6z" fill="currentColor" stroke="none"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3L14.2 10.5 22 21h-6.1l-4.8-6.3L5.6 21h-3l7-8L2.4 3h6.2l4.3 5.8zm-1 16.2h1.7L7.3 4.7H5.5z"/></svg>',
   tg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l8-6"/></svg>',
-  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
   img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
 let twSh = null, twShFrom = null, twShImg = {};
 // the picture's shape and colours, remembered for next time: square for chats and X, tall for a WhatsApp status or a story
-let twPicOpt = (() => { try { return { shape: 'square', theme: 'light', ...JSON.parse(localStorage.getItem('tw-pic') || '{}') }; } catch (e) { return { shape: 'square', theme: 'light' }; } })();
+let twPicOpt = (() => { try { return { shape: 'tall', theme: 'light', ...JSON.parse(localStorage.getItem('tw-pic2') || '{}') }; } catch (e) { return { shape: 'tall', theme: 'light' }; } })();
 const twPicKey = () => twPicOpt.shape + '-' + twPicOpt.theme;
 function twShareOpen(tw, from, pic) {
   let el = $('#twSheet');
@@ -1016,11 +1020,10 @@ function twShareOpen(tw, from, pic) {
       <div class="tw-sheet-h"><h2 id="twShT">مشاركة التغريدة</h2><button class="icon-btn" type="button" data-sh="close" aria-label="إغلاق">×</button></div>
       <p class="tw-sheet-q" dir="auto"></p>
       <div class="tw-sheet-grid">
-        <a data-sh="wa" target="_blank" rel="noopener">${SH_ICO.wa}<span>واتساب</span></a>
+        <button type="button" data-sh="img">${SH_ICO.img}<span>صورة للحالة</span></button>
+        <button type="button" data-sh="copy">${SH_ICO.copy}<span>نسخ</span></button>
         <a data-sh="x" target="_blank" rel="noopener">${SH_ICO.x}<span>إكس</span></a>
         <a data-sh="tg" target="_blank" rel="noopener">${SH_ICO.tg}<span>تيليجرام</span></a>
-        <button type="button" data-sh="link">${SH_ICO.link}<span>نسخ الرابط</span></button>
-        <button type="button" data-sh="img">${SH_ICO.img}<span>صورة</span></button>
         <button type="button" data-sh="more" hidden>${SH_ICO.more}<span>المزيد</span></button>
       </div>
       <div class="tw-sheet-pic" hidden>
@@ -1030,18 +1033,17 @@ function twShareOpen(tw, from, pic) {
         </div>
         <div class="tw-pic-frame"><img alt="صورة التغريدة"><span class="tw-pic-wait" hidden>جارٍ التحضير…</span></div>
         <p class="tw-pic-tip"></p>
-        <div class="tw-sheet-picacts"><a class="btn primary" data-sh="wa2" target="_blank" rel="noopener">${SH_ICO.wa}<span>أرسل إلى واتساب</span></a><button class="btn" type="button" data-sh="picgo"></button><button class="btn ghost" type="button" data-sh="back"></button></div></div></div></div>`);
+        <div class="tw-sheet-picacts"><button class="btn primary" type="button" data-sh="picgo">${SH_ICO.share}<span>شارك الصورة</span></button><button class="btn ghost" type="button" data-sh="back">رجوع</button></div></div></div></div>`);
     el = $('#twSheet');
     el.addEventListener('click', e => {
       if (e.target === el) return twShareClose();
       const o = e.target.closest('[data-pico]');
-      if (o && twSh) { const [k, v] = o.dataset.pico.split(':'); twPicOpt[k] = v; try { localStorage.setItem('tw-pic', JSON.stringify(twPicOpt)); } catch (_) { } twImageShow(twSh); return; }
+      if (o && twSh) { const [k, v] = o.dataset.pico.split(':'); twPicOpt[k] = v; try { localStorage.setItem('tw-pic2', JSON.stringify(twPicOpt)); } catch (_) { } twImageShow(twSh); return; }
       const a = e.target.closest('[data-sh]'); if (!a || !twSh) return;
       const k = a.dataset.sh;
       if (k === 'close') return twShareClose();
-      if (k === 'wa2') { twShared(twSh, 'wa'); setTimeout(twShareClose, 0); return; }   // the link with its preview picture, from the picture panel
-      if (k === 'wa' || k === 'x' || k === 'tg') { twShared(twSh, k); setTimeout(twShareClose, 0); return; }   // the link opens the app; the sheet just closes
-      if (k === 'link') { twShared(twSh, 'link'); twCopy(twUrlFor(twSh, 'link'), 'نُسخ رابط التغريدة'); twShareClose(); return; }
+      if (k === 'x' || k === 'tg') { twShared(twSh, k); setTimeout(twShareClose, 0); return; }   // the link opens the app; the sheet just closes
+      if (k === 'copy') { twShared(twSh, 'link'); twTrack('copy', twSh.id); twCopy(twSh.full + '\n' + twUrlFor(twSh, 'link'), 'نُسخت التغريدة مع رابطها'); twShareClose(); return; }
       if (k === 'more') { twShared(twSh, 'more'); navigator.share({ title: 'تغريدة للشيخ ماهر القحطاني', text: twSh.full, url: twUrlFor(twSh, 'more') }).catch(() => { }); twShareClose(); return; }
       if (k === 'img') twImageShow(twSh);
       if (k === 'back') twSheetPic(false);
@@ -1058,20 +1060,14 @@ function twShareOpen(tw, from, pic) {
   twSh = tw; twShFrom = from; twShImg = {};
   const enc = encodeURIComponent;
   el.querySelector('.tw-sheet-q').textContent = twSnip(tw.body, 140);
-  // WhatsApp makes the link tappable and shows the preview of the first link in a message, so the tweet's own link is
-  // the only one: its page has the tweet's preview picture (og/t/<id>.jpg) and any video or link the tweet carried
-  const words = twPicText(tw.body).text.replace(/\*([^*\n]+?)\*/g, '*$1*');
-  el.querySelector('[data-sh="wa"]').href = el.querySelector('[data-sh="wa2"]').href =
-    'https://wa.me/?text=' + enc(`${words}\n\n— ${tw.by}${tw.when ? '، ' + tw.when : ''}\n${twUrlFor(tw, 'wa')}`);
   el.querySelector('[data-sh="x"]').href = 'https://x.com/intent/post?text=' + enc(twSnip(tw.body, 200) + '\n— الشيخ ماهر القحطاني') + '&url=' + enc(twUrlFor(tw, 'x'));
   el.querySelector('[data-sh="tg"]').href = 'https://t.me/share/url?url=' + enc(twUrlFor(tw, 'tg')) + '&text=' + enc(tw.full);
   el.querySelector('[data-sh="more"]').hidden = !navigator.share;
-  el.querySelector('[data-sh="back"]').textContent = pic ? 'طرق أخرى للمشاركة' : 'رجوع';
   twSheetPic(false);
   el.hidden = false; twPageHold(true);
   if (pic) twImageShow(tw);
   else {
-    el.querySelector('.tw-sheet-grid a').focus();
+    el.querySelector('.tw-sheet-grid button').focus();
     twImageGet(tw).catch(() => { });   // ready before the tap, so the phone's share sheet may open
   }
 }
@@ -1093,7 +1089,7 @@ function twPageHold(on) {
 function twSheetPic(on) {
   const el = $('#twSheet'); if (!el) return;
   el.querySelector('.tw-sheet-grid').hidden = on; el.querySelector('.tw-sheet-q').hidden = on; el.querySelector('.tw-sheet-pic').hidden = !on;
-  $('#twShT').textContent = on ? 'التغريدة صورةً' : 'مشاركة التغريدة';
+  $('#twShT').textContent = on ? 'صورة للحالة' : 'مشاركة التغريدة';
   const img = el.querySelector('.tw-sheet-pic img');
   if (!on && img.src) { URL.revokeObjectURL(img.src); img.removeAttribute('src'); }
 }
@@ -1110,16 +1106,15 @@ async function twImageShow(tw) {
   const img = el.querySelector('.tw-sheet-pic img'), wait = el.querySelector('.tw-pic-wait'), go = el.querySelector('[data-sh="picgo"]');
   el.querySelector('.tw-pic-frame').dataset.shape = twPicOpt.shape;
   wait.hidden = false; wait.textContent = 'جارٍ التحضير…'; go.disabled = true;
-  el.querySelector('.tw-pic-tip').textContent = TW_PIC_TIP;
+  el.querySelector('.tw-pic-tip').textContent = '';
   let blob; try { blob = await twImageGet(tw); } catch (e) { wait.textContent = 'تعذّر تحضير الصورة'; return; }
   if (twSh !== tw) return;
   const how = twPicHow(tw, blob);
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(blob); wait.hidden = true;
-  const many = twPicCaption(tw).includes('\n');
-  go.textContent = how === 'share' ? (twIOS() ? (many ? 'شارك الصورة وانسخ الروابط' : 'شارك الصورة وانسخ الرابط') : 'شارك الصورة') : how === 'copy' ? 'انسخ الصورة لواتساب' : 'حفظ الصورة'; go.disabled = false;
-  el.querySelector('.tw-pic-tip').textContent = how === 'share' && twIOS() ? TW_PIC_TIP_IOS(many) : TW_PIC_TIP;
-  el.querySelector('[data-sh="wa2"]').focus();
+  go.disabled = false;
+  el.querySelector('.tw-pic-tip').textContent = twPicTip(tw, how);
+  go.focus();
 }
 function twShareClose() {
   const el = $('#twSheet'); if (!el || el.hidden) return;
@@ -1253,14 +1248,19 @@ async function twImageMake(tw, opt = twPicOpt) {
 // reaches WhatsApp, copies the picture and opens WhatsApp with the link to paste it beside; otherwise it's saved
 const twTouch = () => matchMedia('(pointer: coarse)').matches;
 function twPicHow(tw, blob) {
-  if (twTouch() && navigator.canShare && navigator.canShare({ files: [twImageFile(tw, blob)] })) return 'share';
+  if (twTouch() && navigator.canShare && navigator.canShare({ files: [twImageFile(tw, blob || new Blob([], { type: 'image/png' }))] })) return 'share';
   if (navigator.clipboard?.write && window.ClipboardItem) return 'copy';
   return 'save';
 }
 // WhatsApp on iPhone keeps only the picture from the share menu and drops the link beside it
 const twIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const TW_PIC_TIP = 'في واتساب يظهر الرابط ومعه صورة التغريدة، ويفتح بلمسة';
-const TW_PIC_TIP_IOS = many => `واتساب على الآيفون يرسل الصورة وحدها، فننسخ لك ${many ? 'روابط التغريدة لتلصقها' : 'رابط التغريدة لتلصقه'} في خانة التعليق قبل الإرسال. أو استعمل «أرسل إلى واتساب» ليصل الرابط بصورته.`;
+// one line under the picture saying what happens to the links, which travel beside it, not in it
+function twPicTip(tw, how) {
+  const many = twPicCaption(tw).includes('\n'), links = many ? 'روابط التغريدة' : 'رابط التغريدة';
+  if (how === 'copy') return `تُنسخ الصورة ويفتح واتساب ومعه ${links}، فالصق الصورة فيه (Ctrl+V)`;
+  if (how === 'save') return `تُحفظ الصورة على جهازك، وتُنسخ ${links} لتلصقها معها`;
+  return twIOS() ? `واتساب على الآيفون يرسل الصورة وحدها، فننسخ لك ${links} لتلصقها تحتها قبل الإرسال` : `تُرسل الصورة ومعها ${links}`;
+}
 // the words that go under the picture: the links the tweet carried (a video, an article), then the tweet's page
 function twPicCaption(tw) {
   const own = (tw.body.match(/https?:\/\/[^\s"'<>]+/gi) || []).map(u => u.replace(/[.,،؛:!?)\]»…]+$/, ''))
@@ -1269,7 +1269,7 @@ function twPicCaption(tw) {
 }
 async function twImageSave(tw) {
   // copy the link now, while the tap still counts, so it's ready to paste under the picture
-  if (twTouch()) navigator.clipboard?.writeText(twPicCaption(tw)).catch(() => { });
+  if (twPicHow(tw, null) !== 'copy') navigator.clipboard?.writeText(twPicCaption(tw)).catch(() => { });
   let blob; try { blob = await twImageGet(tw); } catch (e) { return; }
   const file = twImageFile(tw, blob), how = twPicHow(tw, blob);
   twShared(tw, 'img');
