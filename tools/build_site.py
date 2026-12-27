@@ -119,7 +119,7 @@ main_re = re.compile(r'<main id="app"[^>]*>.*?</main>', re.S)
 
 CSP = ("default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://www.youtube.com; "
        "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
-       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
        "img-src 'self' data: blob: https://i.ytimg.com; media-src https://maheralqahtani.org https://darsjeddah.com https://*.darsjeddah.com" + (" " + MIRROR.rstrip("/") if MIRROR else "") + "; "
        "connect-src 'self' https://cloudflareinsights.com https://sheikhs-listeners.emah84.workers.dev" + (" " + re.sub(r'^(https://[^/]+).*$', r'\1', STATS_URL) if STATS_URL else "") + "; object-src 'none'; base-uri 'self'; form-action 'self'")
 
@@ -217,6 +217,7 @@ for f in ['styles.css', 'app.js', 'favicon.svg', 'favicon.ico', 'og.png', 'icon-
 shutil.copytree(os.path.join(ROOT, 'icons'), os.path.join(OUT, 'icons'), ignore=shutil.ignore_patterns('*.svg', 'preview.png'))
 shutil.copy(os.path.join(ROOT, 'icons', 'apple-touch-icon.png'), OUT)
 if os.path.isdir(os.path.join(ROOT, 'og')): shutil.copytree(os.path.join(ROOT, 'og'), os.path.join(OUT, 'og'))  # tools/make_tweet_cards.py
+shutil.copytree(os.path.join(ROOT, 'fonts'), os.path.join(OUT, 'fonts'))  # the tweet picture's letters (Noto Naskh Arabic, OFL)
 shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'), ignore=shutil.ignore_patterns('report.json', 'tweets.json'))
 open(os.path.join(OUT, CAT_PATH), 'w', encoding='utf-8').write(CAT_JSON)
 open(os.path.join(OUT, TW_PATH), 'w', encoding='utf-8').write(TW_JSON)
@@ -436,6 +437,8 @@ open(os.path.join(OUT, '_headers'), 'w').write(f"""/*
   Cache-Control: public, max-age=31536000, immutable
 /data/c.*
   Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=2592000
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
   Cache-Control: public, max-age=0, must-revalidate
