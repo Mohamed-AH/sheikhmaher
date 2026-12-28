@@ -537,17 +537,35 @@ function viewSearch(q) {
     <form class="searchbox" id="pageSearch" role="search">${I.search}<input id="q2" type="search" value="${esc(q)}" placeholder="ابحث في عناوين الكتب والدروس" autocomplete="off"></form></div></div>
     <div class="wrap" id="results">${results(q)}</div>`;
 }
+// a word that finds nothing is eased before giving up: «ابن», «بن», «الشيخ» and the like are dropped, and a word typed
+// joined to the one before it («ابنجبرين», «بدابجبرين») is tried from its end, down to four letters («جبرين»)
+const SEARCH_FILLER = new Set(['ابن', 'بن', 'بنت', 'ابو', 'ابي', 'الشيخ', 'شيخ', 'العلامه', 'علامه', 'الامام', 'امام', 'الحافظ', 'حافظ', 'رحمه', 'الله', 'له']);
+function searchEase(terms, has) {
+  const out = [];
+  for (let t of terms) {
+    if (t === 'ابن' && terms.length > 1) t = 'بن';   // «ابن جبرين» finds «بن جبرين» too
+    if (has(t)) { out.push(t); continue; }
+    if (SEARCH_FILLER.has(t) && terms.length > 1) continue;
+    let e = '';
+    for (let i = 1; t.length - i >= 4 && !e; i++) if (has(t.slice(i))) e = t.slice(i);
+    out.push(e || t);
+  }
+  return out.length ? out : terms;
+}
 function results(q) {
   const nq = norm(q);
   if (nq.length < 2) return '<div class="empty-note">اكتب كلمتين على الأقل، مثل: الأصول الثلاثة، الصيام، الربا.</div>';
-  const terms = nq.split(' ');
-  const hits = getSearchIndex().filter(x => terms.every(t => x.n.includes(t)));
+  const idx = getSearchIndex();
+  const terms = searchEase(nq.split(' '), t => idx.some(x => x.n.includes(t)));
+  const hits = idx.filter(x => terms.every(t => x.n.includes(t)));
   const texts = hits.filter(h => h.type === 'text').map(h => textByKey[h.k]).filter(Boolean);
   const cats = hits.filter(h => h.type === 'cat').map(h => C[h.id]).filter(c => c && (c.n || c.up == null)).sort((a, b) => (a.n ? 0 : 1) - (b.n ? 0 : 1) || (a.up == null ? 0 : 1) - (b.up == null ? 0 : 1) || b.n - a.n);
   const items = hits.filter(h => h.type === 'item').map(h => [h.id, lessonIndex.get(h.id)]);
-  twTrackSearch(q, cats.length + texts.length + items.length, 'ssearch');
+  const tw = searchTweets(q);
+  twTrackSearch(q, cats.length + texts.length + items.length + (tw.n || 0), 'ssearch');
   const mark = t => { let s = esc(t); return s; };
   let html = '';
+  const eased = terms.join(' ') !== nq.split(' ').map(t => t === 'ابن' ? 'بن' : t).join(' ') ? `<p class="search-eased">نتائج «${esc(terms.join(' '))}»</p>` : '';
   if (cats.length || texts.length) html += `<div class="results-group"><h2>الكتب والأبواب: ${cnt(cats.length + texts.length, 'result')}</h2><div class="series-list">${texts.map(textCard).join('')}${cats.slice(0, 30).map(c => bookCard(c)).join('')}</div></div>`;
   if (items.length) html += `<div class="results-group"><h2>الدروس والمقالات: ${cnt(items.length, 'result')}</h2><div class="lessons">${paged(items, ([id, v]) => {
     if (v.a) return articleRow(v.a);
@@ -558,7 +576,28 @@ function results(q) {
       <div><div class="t">${mark(v.l[1])}</div><div class="sub">${where}${v.l[3] ? `<span>${hdate(v.l[3])}</span>` : ''}</div></div>
       <div class="acts">${pdf ? '' : `<button type="button" data-mylist="${id}" aria-pressed="${mylist.includes(id)}" aria-label="أضف إلى قائمتي">${I.addq}</button>`}<a href="${esc(v.l[2])}" target="_blank" rel="noopener" aria-label="تنزيل">${I.dl}</a><a href="${origItem(id)}" target="_blank" rel="noopener" aria-label="في الموقع الأصلي">${I.ext}</a></div></div>`;
   }, 60)}</div></div>`;
+  // the Sheikh's tweets come first when the books and lessons find nothing, otherwise after them
+  html = html ? eased + html + tw.html : tw.html;
   return html || `<div class="empty-note">لا نتائج لـ «${esc(q)}». جرّب كلمة أقصر أو بدون ال التعريف.</div>`;
+}
+// the tweets part of the library search: the best few, and a button to all of them on the tweets page
+function searchTweets(q) {
+  if (!TW || !TW.full) {
+    loadTweets(true).then(() => { const r = $('#results'); if (r && current() === 'search' && lastQuery === q) { r.innerHTML = results(q); fixLinks(r); } });
+    return { html: '<div class="results-group" aria-busy="true"><h2>من تغريدات الشيخ</h2><div class="skeleton">جارٍ البحث في التغريدات…</div></div>', n: null };
+  }
+  const v = twFind(q);
+  if (!v.length) return { html: '', n: 0 };
+  return { n: v.length, html: `<div class="results-group tw-results"><h2>من تغريدات الشيخ: ${cnt(v.length, 'result')}</h2>
+    <div class="tweets">${v.slice(0, 3).map(t => tweetCard(t, twFind.terms)).join('')}</div>
+    ${v.length > 3 ? `<p class="more"><button class="btn" type="button" data-twall="${esc(q)}">كل التغريدات (${N(v.length)})</button></p>` : ''}</div>` };
+}
+// tweets matching some words, featured first then newest; the eased words are kept in twFind.terms for highlighting
+function twFind(q, pick = () => true) {
+  const raw = q.trim().split(/\s+/).map(twStem).filter(w => w.length > 1);
+  const terms = twFind.terms = searchEase(raw, w => TW.tweets.some(t => t.nt.includes(w)));
+  if (!terms.length) return [];
+  return TW.tweets.filter(t => pick(t) && terms.every(w => t.nt.includes(w))).sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
 }
 function viewMine() {
   const sv = [...saved].map(id => C[id]).filter(Boolean);
@@ -801,9 +840,7 @@ const twEmpty = () => `<div class="page-head"><div class="wrap"><h1 class="kufi"
 // search results replace the page body while there's a query, and the view comes back when it's cleared
 function twSearchBody() {
   if (!TW.full) { twPending = true; loadTweets(true); return '<div class="skeleton">جارٍ تحميل كل التغريدات للبحث…</div>'; }
-  const terms = twS.q.trim().split(/\s+/).map(twStem).filter(w => w.length > 1);
-  const v = TW.tweets.filter(t => (!twS.t || t.topics.includes(twS.t)) && (!twS.f || t.f) && terms.every(w => t.nt.includes(w)))
-    .sort((a, b) => (b.f - a.f) || b.date.localeCompare(a.date));
+  const v = twFind(twS.q, t => (!twS.t || t.topics.includes(twS.t)) && (!twS.f || t.f)), terms = twFind.terms;
   if (twS.q.trim()) twTrackSearch(twS.q, v.length);
   return `<p class="tw-count num" role="status">${v.length ? `${N(v.length)} تغريدة` : ''}</p>` + (v.length ? `<div class="tweets">${paged(v, t => tweetCard(t, terms), 30)}</div>` : '<div class="empty-note">لا توجد تغريدات تطابق البحث. جرّب كلمة أقصر.</div>');
 }
@@ -915,6 +952,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('click', e => {
   const y = e.target.closest('button[data-twyear]'); if (y) { twYear = Number(y.dataset.twyear); route(); return; }
+  const all = e.target.closest('button[data-twall]'); if (all) { twS.q = all.dataset.twall; twS.t = ''; twS.f = false; go('tweets'); return; }
   const b = e.target.closest('button[data-twwa],button[data-twshare]'); if (!b) return;
   const tw = twFromCard(b.dataset.twwa || b.dataset.twshare, b.closest('article')); if (!tw) return;
   if (b.dataset.twshare) { twShareOpen(tw, b); return; }

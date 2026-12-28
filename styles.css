@@ -212,6 +212,8 @@ section.block { padding-block: 40px 8px; }
 /* search */
 .results-group { margin-top: 22px; }
 .results-group h2 { font-size: 1rem; color: var(--muted); font-weight: 500; margin-bottom: 10px; }
+.search-eased { margin: 18px 0 0; color: var(--muted); font-size: .9rem; }
+.tw-results .more { border-top: 0; padding: 12px 0 0; }
 mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
 
 /* report table */
