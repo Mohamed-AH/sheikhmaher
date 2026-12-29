@@ -1236,7 +1236,10 @@ async function twImageMake(tw, opt = twPicOpt) {
   const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
   const W = 1080, M = 72, P = 136, c = document.createElement('canvas'), x = c.getContext('2d');   // M: canvas around the card, P: the words' margin
   const { text, note } = twPicText(tw.body);
-  const { main, ref } = twPicRefs(twPicTidy(text));
+  // volume/page numbers keep the order he typed them, read right to left as on X: «5/547» shows the 5 first, on the right.
+  // An Arabic letter mark (U+061C, unseen) on each side of the slash stops the numbers joining into one left-to-right run.
+  const rtlNums = t => t.replace(/(\d)\/(?=\d)/g, '$1\u061C/\u061C');
+  const tidy = twPicRefs(twPicTidy(text)), main = rtlNums(tidy.main), ref = tidy.ref && rtlNums(tidy.ref);
   // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
   const toParas = text => text.split('\n').map(p => {
     const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
@@ -1322,13 +1325,14 @@ async function twImageMake(tw, opt = twPicOpt) {
     draw(rlines, rs(size), rs(size) * RLH, ry - rs(size) * 0.25, pal.when);
   }
   x.restore();
-  // the footer: the rule, then the Sheikh's name over the date on the right, the site's mark and address on the left
-  const fy = H - M - 186;
+  // the footer: the rule, the Sheikh's name on a line of its own, then one row under it with the date on the right
+  // and the site's mark and address on the left, so the address never sits against the name
+  const fy = H - M - 186, row = fy + 126;
   if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 40); }
   x.strokeStyle = pal.line; x.lineWidth = 2; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
-  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
-  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660), W - P, fy + 118); }   // same digits as the tweet and the address
-  const s = 48, lx = P, ly = fy + (tw.when ? 70 : 38);
+  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 62);
+  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660), W - P, row); }   // same digits as the tweet and the address
+  const s = 48, lx = P, ly = row - 34;
   rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
