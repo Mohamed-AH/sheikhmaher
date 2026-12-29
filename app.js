@@ -1281,10 +1281,12 @@ async function twImageMake(tw, opt = twPicOpt) {
     return out;
   };
   let H = tall ? 1920 : 1080;
-  const LH = 1.8, RLH = 1.65, top = 270, foot = M + 300 + (note ? 50 : 0), avail = () => H - foot - 40 - top;
+  const LH = 1.8, RLH = 1.65, top = M + 186, foot = M + 186 + 48 + (note ? 50 : 0), avail = () => H - foot - top;
   // the caption of sources is smaller and quieter than the words, with a short rule between them
   const rs = size => Math.max(26, Math.round(size * 0.6)), RG = 56;
-  const tall_ = (ls, size, rl) => ls.length * size * LH + (rl.length ? RG + rl.length * rs(size) * RLH : 0);
+  // a blank line between paragraphs takes half a line, so big letters don't leave a hole
+  const span = ls => ls.reduce((n, l) => n + (l.length ? 1 : 0.5), 0);
+  const tall_ = (ls, size, rl) => span(ls) * size * LH + (rl.length ? RG + span(rl) * rs(size) * RLH : 0);
   // short tweets get big letters; long ones smaller, and only past the smallest does the picture grow taller
   let size = tall ? 84 : 76, lines, rlines = [];
   const least = tall ? 40 : 36, width = W - 2 * P;
@@ -1293,7 +1295,7 @@ async function twImageMake(tw, opt = twPicOpt) {
     if (tall_(lines, size, rlines) <= avail() || size <= least) break;
   }
   const need = tall_(lines, size, rlines);
-  if (need > avail()) H = Math.min(2600, Math.ceil(top + need + foot + 40));
+  if (need > avail()) H = Math.min(2600, Math.ceil(top + need + foot));
   const lh = size * LH, y0 = top + Math.max(0, (avail() - need) / 2);   // the words sit in the middle of the space
   c.width = W; c.height = H;
   x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
@@ -1301,31 +1303,32 @@ async function twImageMake(tw, opt = twPicOpt) {
   rr(M, M, W - 2 * M, H - 2 * M, 36); x.fillStyle = pal.card; x.fill(); x.strokeStyle = pal.line; x.lineWidth = 2; x.stroke();
   x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
   // at the top right, where Arabic starts: who it's from, over a short rule in the same colour
-  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, M + 118);
-  x.fillRect(W - P - 56, M + 140, 56, 4);
+  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, M + 108);
+  x.fillRect(W - P - 56, M + 128, 56, 4);
   x.save(); x.beginPath(); x.rect(P - 30, top - 20, W - 2 * P + 60, H - foot - top); x.clip();   // nothing can run past the card
-  const draw = (ls, size, lh, yTop, colour) => ls.forEach((l, i) => {
-    if (!l.length) return;
+  const draw = (ls, size, lh, yTop, colour) => ls.reduce((at, l) => {
+    if (!l.length) return at + lh / 2;
     x.fillStyle = colour;
-    const y = yTop + size + i * lh, R = W - P - (l.ind || 0);
-    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return; }   // the browser orders mixed scripts
-    let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
-    l.forEach((t, j) => { if (j && !t.g) at -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width; });
-  });
+    const y = yTop + size + at, R = W - P - (l.ind || 0);
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return at + lh; }   // the browser orders mixed scripts
+    let px = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
+    l.forEach((t, j) => { if (j && !t.g) px -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, px, y); px -= x.measureText(t.w).width; });
+    return at + lh;
+  }, 0);
   draw(lines, size, lh, y0, pal.text);
   if (rlines.length) {
-    const ry = y0 + lines.length * lh + RG;
+    const ry = y0 + span(lines) * lh + RG;
     x.fillStyle = pal.line; x.fillRect(W - P - 120, ry - RG / 2 + 8, 120, 2);
     draw(rlines, rs(size), rs(size) * RLH, ry - rs(size) * 0.25, pal.when);
   }
   x.restore();
   // the footer: the rule, then the Sheikh's name over the date on the right, the site's mark and address on the left
-  const fy = H - M - 228;
+  const fy = H - M - 186;
   if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 40); }
   x.strokeStyle = pal.line; x.lineWidth = 2; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
-  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 84);
-  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 136); }
-  const s = 48, lx = P, ly = fy + (tw.when ? 86 : 52);
+  x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
+  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660), W - P, fy + 118); }   // same digits as the tweet and the address
+  const s = 48, lx = P, ly = fy + (tw.when ? 70 : 38);
   rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
