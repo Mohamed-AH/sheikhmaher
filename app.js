@@ -1194,20 +1194,59 @@ function twPicFont() {
     } catch (e) { twPicFontP = null; await Promise.all(other); return 'Amiri'; }   // if the letters can't come, the site's own book letters do, and the next picture tries again
   })();
 }
+// the picture's words, tidied for print without touching a letter: quote marks that open and close become « »,
+// a lone one is left out, no space before . ، : ؛ ! ؟, and volume/page numbers sit together, «( 9 / 196 / 2 )» as «(9/196/2)»
+function twPicTidy(text) {
+  const marks = /[“”"″„]/g, isL = ch => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  const pos = [...text.matchAll(marks)].map(m => m.index), open = [], pairs = new Map();
+  const next = i => text.slice(i + 1).match(/^[ \t]*(.)/)?.[1], prev = i => text.slice(0, i).match(/(.)[ \t]*$/)?.[1];
+  // marks that take turns opening and closing, as most do, pair in order; otherwise each is judged by what's around it
+  if (pos.length % 2 === 0 && pos.every((i, k) => k % 2 ? isL(prev(i)) || /[.!?؟]/.test(prev(i) || '') : isL(next(i)))) {
+    for (let k = 0; k < pos.length; k += 2) pairs.set(pos[k], pos[k + 1]);
+  } else for (const i of pos) {
+    const opening = !isL(text[i - 1]) && isL(text[i + 1]);
+    if (opening) open.push(i); else if (open.length) pairs.set(open.pop(), i);
+  }
+  const keep = new Map(); for (const [a, b] of pairs) { keep.set(a, '«'); keep.set(b, '»'); }
+  let t = '';
+  for (let i = 0; i < text.length; i++) t += pos.includes(i) ? (keep.get(i) || '') : text[i];
+  return t.split('\n').map(l => l
+    .replace(/(\d)\s*\/\s*(?=\d)/g, '$1/')
+    .replace(/\(\s*([\d/]+)\s*\)/g, '($1)')
+    .replace(/[ \t]+([.،:؛!?؟»])/g, '$1').replace(/«[ \t]+/g, '«')
+    .replace(/[ \t]{2,}/g, ' ').trim()).join('\n');
+}
+// a tweet that ends with where a hadith comes from («صححه الألباني …»، «رواه …» and volume/page numbers) gets those lines
+// as a small caption under the words. Only a trailing run of short lines counts, it must hold a volume/page number,
+// and the words above it must remain; anything less certain stays as it is.
+function twPicRefs(text) {
+  const ls = text.split('\n'), start = /^(و\s?)?(قال\s+)?(صحح|حسن|ضعف|رواه|روى|أخرج|اخرج|خرج|أورد|اورد|ذكره|انظر|في\s+(السلسلة|صحيح|سنن|مسند))/;
+  const cite = l => /\d+\/\d+/.test(l), bare = l => /^[\s\d/().:،,؛-]+$/.test(l) && /\d/.test(l);
+  for (let i = 1; i < ls.length; i++) {
+    const l = ls[i].trim(); if (!l || !(start.test(l) || bare(l))) continue;
+    const tail = ls.slice(i).map(x => x.trim()).filter(Boolean);
+    const main = ls.slice(0, i).join('\n').trim();
+    if (main && tail.some(cite) && tail.every(x => x.split(/\s+/).length <= 8)) return { main, ref: tail.join(' ') };
+    return { main: text, ref: '' };
+  }
+  return { main: text, ref: '' };
+}
 async function twImageMake(tw, opt = twPicOpt) {
   const face = await twPicFont();
   const pal = TW_PAL[opt.theme] || TW_PAL.light, tall = opt.shape === 'tall';
-  const W = 1080, P = 120, c = document.createElement('canvas'), x = c.getContext('2d');
+  const W = 1080, M = 72, P = 136, c = document.createElement('canvas'), x = c.getContext('2d');   // M: canvas around the card, P: the words' margin
   const { text, note } = twPicText(tw.body);
+  const { main, ref } = twPicRefs(twPicTidy(text));
   // words, each marked bold or not («*...*» as WhatsApp writes it), wrapped into lines that fit the width
-  const paras = text.split('\n').map(p => {
+  const toParas = text => text.split('\n').map(p => {
     const out = []; p.split(/(\*[^*\n]+?\*)/).forEach((part, i) => {
       const b = i % 2 === 1, t = b ? part.slice(1, -1) : part;
       t.split(/\s+/).filter(Boolean).forEach((w, j) => out.push({ w, b, g: !j && out.length && !/^\s/.test(t) && !/\s$/.test(p.split(/(\*[^*\n]+?\*)/)[i - 1] || ' ') }));   // g: glued to the word before, as in «ركعتان*"»
     }); return out;
   });
+  const paras = toParas(main), refParas = ref ? toParas(ref) : [];
   const fontOf = (size, b) => `${b ? 700 : 400} ${size}px ${face}, Amiri, serif`;
-  const wrap = (size, width) => {
+  const wrap = (size, width, paras) => {
     const sp = (x.font = fontOf(size, false), x.measureText(' ').width), out = [];
     const wd = t => (x.font = fontOf(size, t.b), x.measureText(t.w).width);
     // a word longer than the whole line (a long name or number) is cut into pieces that fit
@@ -1242,37 +1281,54 @@ async function twImageMake(tw, opt = twPicOpt) {
     return out;
   };
   let H = tall ? 1920 : 1080;
-  const LH = 1.8, top = 250, foot = 230 + (note ? 50 : 0), avail = () => H - foot - 60 - top;
+  const LH = 1.8, RLH = 1.65, top = M + 186, foot = M + 186 + 48 + (note ? 50 : 0), avail = () => H - foot - top;
+  // the caption of sources is smaller and quieter than the words, with a short rule between them
+  const rs = size => Math.max(26, Math.round(size * 0.6)), RG = 56;
+  // a blank line between paragraphs takes half a line, so big letters don't leave a hole
+  const span = ls => ls.reduce((n, l) => n + (l.length ? 1 : 0.5), 0);
+  const tall_ = (ls, size, rl) => span(ls) * size * LH + (rl.length ? RG + span(rl) * rs(size) * RLH : 0);
   // short tweets get big letters; long ones smaller, and only past the smallest does the picture grow taller
-  let size = tall ? 84 : 76, lines;
-  const least = tall ? 40 : 36;
-  for (; ; size -= 2) { lines = wrap(size, W - 2 * P); if (lines.length * size * LH <= avail() || size <= least) break; }
-  if (lines.length * size * LH > avail()) H = Math.min(2600, Math.ceil(top + lines.length * size * LH + foot + 60));
-  const lh = size * LH, y0 = top + Math.max(0, (avail() - lines.length * lh) / 2);   // the words sit in the middle of the space
+  let size = tall ? 84 : 76, lines, rlines = [];
+  const least = tall ? 40 : 36, width = W - 2 * P;
+  for (; ; size -= 2) {
+    lines = wrap(size, width, paras); rlines = refParas.length ? wrap(rs(size), width, refParas) : [];
+    if (tall_(lines, size, rlines) <= avail() || size <= least) break;
+  }
+  const need = tall_(lines, size, rlines);
+  if (need > avail()) H = Math.min(2600, Math.ceil(top + need + foot));
+  const lh = size * LH, y0 = top + Math.max(0, (avail() - need) / 2);   // the words sit in the middle of the space
   c.width = W; c.height = H;
   x.fillStyle = pal.bg; x.fillRect(0, 0, W, H);
   const rr = (x0, y, w, h, r) => { x.beginPath(); x.moveTo(x0 + r, y); x.arcTo(x0 + w, y, x0 + w, y + h, r); x.arcTo(x0 + w, y + h, x0, y + h, r); x.arcTo(x0, y + h, x0, y, r); x.arcTo(x0, y, x0 + w, y, r); x.closePath(); };
-  rr(60, 60, W - 120, H - 120, 36); x.fillStyle = pal.card; x.fill(); x.strokeStyle = pal.line; x.lineWidth = 2; x.stroke();
+  rr(M, M, W - 2 * M, H - 2 * M, 36); x.fillStyle = pal.card; x.fill(); x.strokeStyle = pal.line; x.lineWidth = 2; x.stroke();
   x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'alphabetic';
-  x.save(); x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.quote; x.font = '200px Amiri, serif'; x.fillText('”', P - 20, 250); x.restore();
-  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, 175);
-  x.fillStyle = pal.text;
+  // at the top right, where Arabic starts: who it's from, over a short rule in the same colour
+  x.fillStyle = pal.kick; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText('من تغريدات الشيخ', W - P, M + 108);
+  x.fillRect(W - P - 56, M + 128, 56, 4);
   x.save(); x.beginPath(); x.rect(P - 30, top - 20, W - 2 * P + 60, H - foot - top); x.clip();   // nothing can run past the card
-  lines.forEach((l, i) => {
-    if (!l.length) return;
-    const y = y0 + size + i * lh, R = W - P - (l.ind || 0);
-    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return; }   // the browser orders mixed scripts
-    let at = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
-    l.forEach((t, j) => { if (j && !t.g) at -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, at, y); at -= x.measureText(t.w).width; });
-  });
+  const draw = (ls, size, lh, yTop, colour) => ls.reduce((at, l) => {
+    if (!l.length) return at + lh / 2;
+    x.fillStyle = colour;
+    const y = yTop + size + at, R = W - P - (l.ind || 0);
+    if (!l.some(t => t.b)) { x.font = fontOf(size, false); x.fillText(l.map((t, j) => (j && !t.g ? ' ' : '') + t.w).join(''), R, y); return at + lh; }   // the browser orders mixed scripts
+    let px = R; x.font = fontOf(size, false); const sp = x.measureText(' ').width;
+    l.forEach((t, j) => { if (j && !t.g) px -= sp; x.font = fontOf(size, t.b); x.fillText(t.w, px, y); px -= x.measureText(t.w).width; });
+    return at + lh;
+  }, 0);
+  draw(lines, size, lh, y0, pal.text);
+  if (rlines.length) {
+    const ry = y0 + span(lines) * lh + RG;
+    x.fillStyle = pal.line; x.fillRect(W - P - 120, ry - RG / 2 + 8, 120, 2);
+    draw(rlines, rs(size), rs(size) * RLH, ry - rs(size) * 0.25, pal.when);
+  }
   x.restore();
-  const fy = H - 230;
-  if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 34); }
-  x.strokeStyle = pal.line; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
+  // the footer: the rule, then the Sheikh's name over the date on the right, the site's mark and address on the left
+  const fy = H - M - 186;
+  if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 40); }
+  x.strokeStyle = pal.line; x.lineWidth = 2; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
   x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 70);
-  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when, W - P, fy + 120); }
-  // the site's mark and address on the left, level with the date
-  const s = 48, lx = P, ly = fy + 84;
+  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660), W - P, fy + 118); }   // same digits as the tweet and the address
+  const s = 48, lx = P, ly = fy + (tw.when ? 70 : 38);
   rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
