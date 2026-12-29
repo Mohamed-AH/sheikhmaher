@@ -1331,14 +1331,18 @@ async function twImageMake(tw, opt = twPicOpt) {
   if (note) { x.fillStyle = pal.kick; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(note, W - P, fy - 40); }
   x.strokeStyle = pal.line; x.lineWidth = 2; x.beginPath(); x.moveTo(P, fy); x.lineTo(W - P, fy); x.stroke();
   x.fillStyle = pal.by; x.font = '500 30px "Readex Pro", sans-serif'; x.fillText(tw.by, W - P, fy + 62);
-  if (tw.when) { x.fillStyle = pal.when; x.font = '400 28px "Readex Pro", sans-serif'; x.fillText(tw.when.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660), W - P, row); }   // same digits as the tweet and the address
+  const when = (tw.when || '').replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660);   // same digits as the tweet and the address
+  x.font = '400 28px "Readex Pro", sans-serif'; const dw = when ? x.measureText(when).width : 0;
+  if (when) { x.fillStyle = pal.when; x.fillText(when, W - P, row); }
   const s = 48, lx = P, ly = row - 34;
   rr(lx, ly, s, s, 11); x.fillStyle = pal.mark; x.fill();
   const cx = lx + s / 2, cy = ly + s / 2, r = s * .36, k = s * .108;
   x.beginPath(); [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]].forEach(([a, b], i) => i ? x.lineTo(cx + a, cy + b) : x.moveTo(cx + a, cy + b)); x.closePath();
   x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineJoin = 'round'; x.stroke();
   x.beginPath(); x.arc(cx, cy, s * .07, 0, 7); x.fillStyle = pal.dot; x.fill();
-  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; x.font = '400 26px "Readex Pro", sans-serif'; x.fillText(tw.site || location.host, lx + s + 16, ly + s / 2 + 9);
+  x.direction = 'ltr'; x.textAlign = 'left'; x.fillStyle = pal.when; const site = tw.site || location.host, room = W - P - dw - 40 - (lx + s + 16);
+  let fs = 26; do x.font = `400 ${fs}px "Readex Pro", sans-serif`; while (x.measureText(site).width > room && --fs > 16);   // a long address shrinks, never touching the date
+  x.fillText(site, lx + s + 16, ly + s / 2 + 9);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('no image')), 'image/png'));
 }
 // the phone's share menu gets the picture with the tweet's link, so WhatsApp can show both; a computer saves the file
