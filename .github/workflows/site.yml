@@ -18,7 +18,10 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.event_name != 'push'
+    # Paused since 2027-01-01: maheralqahtani.org is moving to a new layout and its content is still changing.
+    # Lessons are now updated only after a full scan is compared with our catalog and reviewed. To turn the
+    # nightly update back on, set the repository variable LESSON_AUTO_UPDATE to "on" (Settings > Variables).
+    if: github.event_name != 'push' && vars.LESSON_AUTO_UPDATE == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
