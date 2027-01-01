@@ -188,11 +188,12 @@ if cross:
           f"- In the sitemap but not in the scan: {len(cross['in_sitemap_not_scan']):,}"
           f" (about {len(cross['in_sitemap_not_scan']) - cross['scan_videos']:+,} once the videos are taken out)",
           f"- In the scan but not in the sitemap: {len(cross['in_scan_not_sitemap']):,}",
-          f"- Top-level series whose count differs between the new layout and the scan: {len(cross['count_mismatch'])}"]
+          f"- Series whose new-layout count matches neither their old layout nor our total (mostly off by one or two): {len(cross['count_mismatch'])}"]
     if 'new_layout_lessons' in cross:
         L.append(f"- Pages read from the new layout's listings: {cross['new_layout_lessons']:,}. The old layout doesn't list "
-                 f"{cross['new_layout_only']:,} of them (see the last list below), plus {cross['new_layout_only_videos']:,} "
-                 "video pages, which may be videos we already have under their YouTube id")
+                 f"{cross['new_layout_only']:,} of them (see the last list below). Video pages are left out of that: "
+                 f"we keep videos by YouTube id, so they can't be matched by page ({cross['new_layout_only_videos']:,} "
+                 f"video pages there; {cross['scan_videos']:,} videos in the scan)")
     L.append('')
     if cross['in_sitemap_not_scan']:
         L += ['First ones in the sitemap but not in the scan: ' + ', '.join(
