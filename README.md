@@ -35,8 +35,8 @@ to turn it back on. The crawler reads the site's old pages, which it still serve
 ## Scan for review
 `.github/workflows/scan.yml` (**Run workflow**, and Fridays) runs `tools/scan.sh`: a full crawl built into a catalog of
 its own, compared with `data/catalog.json` and with the previous scan by `tools/scan_compare.py`, and cross-checked with
-the site's new layout by `tools/scan_newview.py` (its sitemap and series counts; choose **full** to also read every
-series page there). It never changes the catalog. Each scan is saved on the `lesson-scans` branch under
+the site's new layout by `tools/scan_newview.py` (its sitemap, counts and every listing there, which is how lessons
+only the new layout shows, such as its new fatwa section, are found; choose **light** for the counts alone). It never changes the catalog. Each scan is saved on the `lesson-scans` branch under
 `scans/<date>/`: `report.md` (also on the run's summary page), `changes.json` (every added, missing, moved, renamed or
 re-linked lesson and series), the scan's `catalog.json`, `newview.json` and the raw crawl.
 
