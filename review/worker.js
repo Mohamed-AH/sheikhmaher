@@ -3,6 +3,8 @@
 // Routes: GET /login, POST /login, POST /logout, GET /api/years, GET /api/topics, GET /api/tweets?year=,
 //         GET /api/reviews?year=, PUT /api/reviews/:id, GET /api/approved, POST /api/publish, GET /api/stats?days=,
 //         GET /api/groups?days=, PUT /api/groups/:id, POST /api/groups/sent, GET|POST /api/fetch, GET /api/catalog
+//         GET /api/lessons/latest, GET /api/lessons/changes?scan=, GET|PUT /api/lessons/decisions, POST /api/lessons/apply,
+//         GET /api/lessons/status, POST /api/lessons/scan: the lesson scans of maheralqahtani.org (see «الدروس» below)
 //         POST /e: open to the site, the anonymous counts its tweets pages send (see collect below)
 // Topics: tweets/topics.json holds the topic list and a suggestion per tweet; the Sheikh's own choice is kept in D1.
 const DAY = 86400;
@@ -118,6 +120,7 @@ async function api(req, env, url) {
   const g = p.match(/^\/api\/groups\/(\d{1,25})$/);
   if (g && req.method === 'PUT') return groupPick(req, env, g[1]);
   if (p === '/api/publish' && req.method === 'POST') return publish(env);
+  if (p.startsWith('/api/lessons/')) return lessons(req, env, url, p.slice(13));
   if (p === '/api/fetch' && (req.method === 'POST' || req.method === 'GET')) return fetchTweets(env, req.method === 'POST');
   return json({ error: 'not found' }, 404);
 }
@@ -236,16 +239,98 @@ async function publish(env) {
   const edits = {}, tedits = {};
   for (const r of results) if (r.status !== 'skipped') { if (r.text) edits[r.id] = r.text; if (r.topics) tedits[r.id] = JSON.parse(r.topics); }
   const files = { 'tweets/hidden.json': JSON.stringify(hidden, null, 1) + '\n', 'tweets/edits.json': JSON.stringify(edits, null, 1) + '\n', 'tweets/topic_edits.json': JSON.stringify(tedits, null, 1) + '\n' };
-  const gh = (path, init = {}) => fetch(`https://api.github.com/repos/${env.REPO}/${path}`, { ...init, headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) } })
-    .then(async r => { if (!r.ok) throw new Error(`GitHub answered ${r.status} on ${path}`); return r.json(); });
   try {
-    const ref = await gh('git/ref/heads/main'), head = await gh(`git/commits/${ref.object.sha}`);
-    const tree = await gh('git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) }) });
-    if (tree.sha === head.tree.sha) return json({ ok: true, hidden: hidden.length, unchanged: true });
-    const commit = await gh('git/commits', { method: 'POST', body: JSON.stringify({ message: `Tweets: ${hidden.length} hidden, ${Object.keys(edits).length} reworded (from the review desk)`, tree: tree.sha, parents: [head.sha] }) });
-    await gh('git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: commit.sha }) });
-    return json({ ok: true, hidden: hidden.length, edited: Object.keys(edits).length });
+    const changed = await commitMain(env, files, `Tweets: ${hidden.length} hidden, ${Object.keys(edits).length} reworded (from the review desk)`);
+    return json(changed ? { ok: true, hidden: hidden.length, edited: Object.keys(edits).length } : { ok: true, hidden: hidden.length, unchanged: true });
   } catch (e) { console.error(e); return json({ error: String(e.message || e) }, 502); }
+}
+const gh = (env, path, init = {}) => fetch(`https://api.github.com/repos/${env.REPO}/${path}`, { ...init, headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'sheikhmaher-tweet-review', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) } })
+  .then(async r => { if (!r.ok) throw Object.assign(new Error(`GitHub answered ${r.status} on ${path}`), { status: r.status }); return r.status === 204 ? {} : r.json(); });
+// one commit on main with these files (path -> text); false when they were already like that
+async function commitMain(env, files, message) {
+  const ref = await gh(env, 'git/ref/heads/main'), head = await gh(env, `git/commits/${ref.object.sha}`);
+  const tree = await gh(env, 'git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) }) });
+  if (tree.sha === head.tree.sha) return false;
+  const commit = await gh(env, 'git/commits', { method: 'POST', body: JSON.stringify({ message, tree: tree.sha, parents: [head.sha] }) });
+  await gh(env, 'git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: commit.sha }) });
+  return true;
+}
+
+// ---- «الدروس»: scans of maheralqahtani.org, reviewed here before anything changes on the site ----
+// .github/workflows/scan.yml saves each scan on the lesson-scans branch (scans/<stamp>/changes.json, and scans/latest.json
+// naming the newest). Every change has a key that stays the same from scan to scan; the decision on it (accept or skip)
+// is kept in D1, so it carries over. «تطبيق على الموقع» commits data/lesson_decisions.json (the scan and the keys
+// accepted) to main, and .github/workflows/apply-scan.yml applies only those to data/catalog.json.
+let lessonsReady = false;
+async function lessonsTable(env) {
+  if (lessonsReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS lesson_reviews (key TEXT PRIMARY KEY, decision TEXT NOT NULL, scan TEXT, at TEXT NOT NULL)').run();
+  lessonsReady = true;
+}
+const KEY = /^[a-z_]{3,20}:(?:[a-z]{3,10}:)?[\w-]{1,25}$/;
+const STAMP = /^\d{4}-\d{2}-\d{2}-\d{4}$/;
+async function scanFile(env, path, ttl = 120) {
+  const base = env.SCANS_BASE || `https://raw.githubusercontent.com/${env.REPO}/lesson-scans/`;   // SCANS_BASE: only for local testing
+  return fetch(base + path, { cf: { cacheTtl: ttl, cacheEverything: true } });
+}
+async function lessons(req, env, url, route) {
+  await lessonsTable(env);
+  if (route === 'latest' && req.method === 'GET') {
+    const r = await scanFile(env, 'scans/latest.json');
+    if (r.status === 404) return json({ scan: null });
+    if (!r.ok) return json({ error: `scans: ${r.status}` }, 502);
+    return json(await r.json());
+  }
+  if (route === 'changes' && req.method === 'GET') {   // passed through untouched: it can be large
+    const scan = url.searchParams.get('scan') || '';
+    if (!STAMP.test(scan)) return json({ error: 'scan' }, 400);
+    const r = await scanFile(env, `scans/${scan}/changes.json`, 3600);
+    if (!r.ok) return json({ error: `changes: ${r.status}` }, 502);
+    return secure(new Response(r.body, { headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
+  }
+  if (route === 'decisions' && req.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT key, decision, at FROM lesson_reviews').all();
+    return json(Object.fromEntries(results.map(r => [r.key, { d: r.decision, at: r.at }])));
+  }
+  if (route === 'decisions' && req.method === 'PUT') {   // {keys: [...], d: 'accept' | 'skip' | null, scan}
+    const b = await req.json().catch(() => ({}));
+    const keys = Array.isArray(b.keys) ? [...new Set(b.keys)].filter(k => typeof k === 'string' && KEY.test(k)).slice(0, 5000) : [];
+    if (!keys.length || !['accept', 'skip', null].includes(b.d)) return json({ error: 'bad body' }, 400);
+    const at = new Date().toISOString(), scan = STAMP.test(b.scan || '') ? b.scan : null;
+    const q = b.d === null ? env.DB.prepare('DELETE FROM lesson_reviews WHERE key = ?1')
+      : env.DB.prepare('INSERT INTO lesson_reviews (key, decision, scan, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(key) DO UPDATE SET decision = ?2, scan = ?3, at = ?4');
+    for (let i = 0; i < keys.length; i += 100) await env.DB.batch(keys.slice(i, i + 100).map(k => b.d === null ? q.bind(k) : q.bind(k, b.d, scan, at)));
+    return json({ ok: true, n: keys.length, d: b.d, at });
+  }
+  if (route === 'apply' && req.method === 'POST') {   // {scan, accept: [...]}: what the page shows as accepted
+    if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
+    const raw = await req.text();
+    if (raw.length > 2e6) return json({ error: 'too large' }, 413);
+    let b; try { b = JSON.parse(raw); } catch (e) { return json({ error: 'bad body' }, 400); }
+    const accept = Array.isArray(b.accept) ? [...new Set(b.accept)].filter(k => typeof k === 'string' && KEY.test(k)) : [];
+    if (!STAMP.test(b.scan || '') || !accept.length) return json({ error: 'bad body' }, 400);
+    const at = new Date().toISOString();
+    const file = JSON.stringify({ scan: b.scan, at, accept: accept.sort() }, null, 1) + '\n';
+    try {
+      const changed = await commitMain(env, { 'data/lesson_decisions.json': file }, `Lessons: apply ${accept.length} reviewed changes from scan ${b.scan} (from the review desk)`);
+      return json({ ok: true, n: accept.length, unchanged: !changed });
+    } catch (e) { console.error(e); return json({ error: String(e.message || e) }, 502); }
+  }
+  if (route === 'status' && req.method === 'GET') {   // how the latest scan and the latest apply went
+    if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
+    const last = async f => ((await gh(env, `actions/workflows/${f}/runs?per_page=1`)).workflow_runs || [])[0];
+    try {
+      const [scan, apply] = await Promise.all([last('scan.yml'), last('apply-scan.yml')]);
+      const s = r => r ? { status: r.status, conclusion: r.conclusion, at: r.updated_at, started: r.run_started_at, url: r.html_url } : null;
+      return json({ scan: s(scan), apply: s(apply) });
+    } catch (e) { return json({ error: e.status === 403 || e.status === 404 ? 'token cannot read workflows' : String(e.message || e) }, 502); }
+  }
+  if (route === 'scan' && req.method === 'POST') {   // «فحص جديد»: start a scan now
+    if (!env.GH_TOKEN) return json({ error: 'GH_TOKEN is not set' }, 501);
+    try { await gh(env, 'actions/workflows/scan.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main' }) }); return json({ ok: true }); }
+    catch (e) { return json({ error: e.status === 403 || e.status === 404 ? 'token cannot run workflows' : String(e.message || e) }, 502); }
+  }
+  return json({ error: 'not found' }, 404);
 }
 
 // ---- counts from the site ------------------------------------------------------------------

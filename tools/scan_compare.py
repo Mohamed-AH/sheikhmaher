@@ -58,7 +58,7 @@ def diff(a, b):
         ch.append({'type': 'missing', **{f: ia[k][f] for f in ('kind', 'id', 't', 'u', 'd', 'at')}})
     for k in sorted(set(ia) & set(ib), key=str):
         x, y = ia[k], ib[k]
-        base = {'kind': x['kind'], 'id': x['id'], 't': y['t']}
+        base = {'kind': x['kind'], 'id': x['id'], 't': y['t'], 'at': y['at']}
         if x['at'] != y['at']: ch.append({'type': 'moved', **base, 'from': x['at'], 'to': y['at']})
         if x['t'] != y['t']: ch.append({'type': 'retitled', **base, 'old': x['t'], 'new': y['t']})
         if x['u'] != y['u']: ch.append({'type': 'audio_changed', **base, 'old': x['u'], 'new': y['u']})
@@ -132,6 +132,9 @@ if site_ids:
         for x in only:
             changes.append({'type': 'new_layout_only', 'kind': 'lesson', **x})
 
+# one stable key per change, the same in every scan, so a decision on the review page carries over to later scans
+for c in changes:
+    c['key'] = f"{c['type']}:{c['kind']}:{c['id']}" if 'kind' in c else f"{c['type']}:{c['id']}"
 kinds = Counter(c['type'] for c in changes)
 stable = None
 if prev_p:
@@ -139,10 +142,21 @@ if prev_p:
     stable = {'changes_since_previous_scan': len(prev_changes),
               'by_type': dict(Counter(c['type'] for c in prev_changes))}
 
+# names of the series and sections the changes mention, for the review page
+names = {f'series:{k}': v['t'] for k, v in {**A[1], **B[1]}.items()}
+names.update({f"section:{x['id']}": x['t'] for x in cur['sections'] + scan['sections']})
+used = set()
+for c in changes:
+    used |= set(c.get('at', []) + c.get('from', []) + c.get('to', []) if isinstance(c.get('from', []), list) else c.get('at', []))
+    if c['type'].startswith('series_'):
+        used |= {f"series:{c['id']}", f"series:{c.get('up')}", f"series:{c.get('from')}", f"series:{c.get('to')}"}
+    if c['type'] == 'new_layout_only' and c.get('series'):
+        used.add(f"series:{c['series']}")
+names = {k: v for k, v in names.items() if k in used}
 summary = {'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'current_built': cur.get('built'),
            'scan_built': scan.get('built'), 'by_type': dict(kinds), 'sections': sections,
            'cross_check': cross, 'since_previous_scan': stable}
-json.dump({'summary': summary, 'changes': changes}, open(os.path.join(out_dir, 'changes.json'), 'w'),
+json.dump({'summary': summary, 'names': names, 'changes': changes}, open(os.path.join(out_dir, 'changes.json'), 'w'),
           ensure_ascii=False, indent=0)
 
 # ---------- report.md ----------
@@ -152,11 +166,11 @@ TYPES = [('added', 'New lessons'), ('missing', 'Lessons we have that the scan di
          ('series_missing', 'Series we have that the scan did not find'), ('series_renamed', 'Renamed series'),
          ('series_moved', 'Series under a different parent'),
          ('new_layout_only', 'Only in their new layout (the old layout does not list them)')]
-names = {k: v['t'] for k, v in {**A[1], **B[1]}.items()}
+tnames = {k: v['t'] for k, v in {**A[1], **B[1]}.items()}
 
 
 def where(h):
-    return ', '.join((names.get(x.split(':')[1], x) if x.startswith('series:') else x) for x in h)
+    return ', '.join((tnames.get(x.split(':')[1], x) if x.startswith('series:') else x) for x in h)
 
 
 L = [f"# Lesson scan report", '',
@@ -218,7 +232,7 @@ for k, label in TYPES:
         elif k == 'new_layout_only':
             L.append(f"- [{c['t']}]({link}) — {c['badge']}, {c['d']}, {c['series_t']} ({c['series']})")
         elif k == 'series_moved':
-            L.append(f"- {c['t']} ({c['id']}): under {names.get(str(c['from']), c['from'])} → {names.get(str(c['to']), c['to'])}")
+            L.append(f"- {c['t']} ({c['id']}): under {tnames.get(str(c['from']), c['from'])} → {tnames.get(str(c['to']), c['to'])}")
         else:
             L.append(f"- {c['t']} ({c['id']}), {c['n']:,} items")
     if len(rows) > LIMIT:
