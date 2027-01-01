@@ -1,0 +1,59 @@
+name: Scan the Sheikh's site for review
+
+# A full scan of maheralqahtani.org, compared with the catalog the site shows now. It never changes the catalog:
+# each scan is saved on the lesson-scans branch under scans/<date>/ (report.md, changes.json, the scan's catalog),
+# and the report also appears on the run's summary page. Lessons change on the site only after a review.
+on:
+  workflow_dispatch:
+    inputs:
+      new_layout:
+        description: "Cross-check with their new layout: full (reads every listing there, ~1,700 requests) or light (~15 requests)"
+        type: choice
+        options: [light, full]
+        default: full
+  schedule:
+    - cron: "0 1 * * 5"   # Fridays, 04:00 Makkah time
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lesson-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get the earlier scans
+        run: |
+          if git fetch -q --depth 1 origin lesson-scans; then
+            git worktree add -q scans-branch FETCH_HEAD && git -C scans-branch checkout -q -B lesson-scans
+          else
+            git worktree add -q --orphan -b lesson-scans scans-branch   # first scan
+          fi
+          mkdir -p scans-branch/scans
+          echo "PREV=$(ls -d scans-branch/scans/*/ 2>/dev/null | sort | tail -1)" >> "$GITHUB_ENV"
+          echo "STAMP=$(date -u +%Y-%m-%d-%H%M)" >> "$GITHUB_ENV"
+      - name: Scan and compare
+        env:
+          NEWVIEW: ${{ inputs.new_layout || 'full' }}
+        run: |
+          pip install hijridate==2.3.0   # Hijri dates of new videos (tools/video_titles.py)
+          tools/scan.sh "scans-branch/scans/$STAMP" $PREV
+          cat "scans-branch/scans/$STAMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the scan
+        run: |
+          cd scans-branch
+          git config user.name "catalog-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add scans
+          git commit -q -m "Lesson scan $STAMP"
+          for i in 1 2 3; do git push -q origin lesson-scans && break; sleep $((i * 10)); done
