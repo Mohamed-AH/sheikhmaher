@@ -59,6 +59,14 @@ so the next message starts after them. WhatsApp doesn't let a site post into gro
 On the site, «جديد الشيخ» shows his newest tweets on the tweets page and the home page, and the tweets link shows how many
 came since that browser last opened the tweets (`tw-latest` in every page, `tw-last` in the browser).
 
+## Lessons (الدروس)
+`/lessons` reviews the scans of maheralqahtani.org (see "Scan for review" in the main README): what the newest scan found
+new, not found, moved, or with a new title or audio link, grouped by series, each to accept or skip (D1 `lesson_reviews`,
+which the Worker creates by itself). «في تصميمهم الجديد فقط» lists pages only their new layout shows, such as its fatwa
+section, for information. «تطبيق على الموقع» commits `data/lesson_decisions.json` to `main`, and the "Apply reviewed
+lesson changes" workflow applies just those. «فحص جديد» starts the scan workflow. Both buttons use `GH_TOKEN` (Contents and
+Actions: Read and write). Scans are read from the `lesson-scans` branch (`SCANS_BASE` overrides it for a local test).
+
 ## Statistics (الإحصاءات)
 Every page of the site sends one small batch per visit to `/e` on this Worker (`navigator.sendBeacon` when the page is hidden):
 the pages seen (home, the library, each section, text and book, and the tweets pages), each lesson started and each heard to

@@ -40,6 +40,13 @@ only the new layout shows, such as its new fatwa section, are found; choose **li
 `scans/<date>/`: `report.md` (also on the run's summary page), `changes.json` (every added, missing, moved, renamed or
 re-linked lesson and series), the scan's `catalog.json`, `newview.json` and the raw crawl.
 
+## Review and apply
+The review desk's **الدروس** page (`review/public/lessons.html`) shows the newest scan's changes to accept or skip. New
+lessons and series come accepted; removals, moves and new titles or links wait for a tap. Decisions are kept in D1 and
+carry over to later scans. **تطبيق على الموقع** commits `data/lesson_decisions.json` (the scan and the accepted keys) to
+`main`; `.github/workflows/apply-scan.yml` then applies only those to `data/catalog.json` with `tools/scan_apply.py`
+(with the same 90% backstop), commits it and starts the site build. **فحص جديد** there starts a scan.
+
 One-time setup on GitHub: Settings → Pages → Source: **GitHub Actions**.
 
 ## Cloudflare Pages (second host)

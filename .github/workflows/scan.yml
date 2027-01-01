@@ -40,7 +40,7 @@ jobs:
             git worktree add -q --orphan -b lesson-scans scans-branch   # first scan
           fi
           mkdir -p scans-branch/scans
-          echo "PREV=$(ls -d scans-branch/scans/*/ 2>/dev/null | sort | tail -1)" >> "$GITHUB_ENV"
+          echo "PREV=$(ls -d scans-branch/scans/*/ 2>/dev/null | sort | tail -1)" >> "$GITHUB_ENV"   # scans/<date>/ only
           echo "STAMP=$(date -u +%Y-%m-%d-%H%M)" >> "$GITHUB_ENV"
       - name: Scan and compare
         env:
@@ -48,6 +48,9 @@ jobs:
         run: |
           pip install hijridate==2.3.0   # Hijri dates of new videos (tools/video_titles.py)
           tools/scan.sh "scans-branch/scans/$STAMP" $PREV
+          # the review desk reads the newest scan's changes.json through this
+          python3 -c "import json,sys; s=json.load(open(sys.argv[2]))['summary']; json.dump({'scan': sys.argv[1], 'summary': s}, open(sys.argv[3], 'w'), ensure_ascii=False)" \
+            "$STAMP" "scans-branch/scans/$STAMP/changes.json" scans-branch/scans/latest.json
           cat "scans-branch/scans/$STAMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Save the scan
         run: |
