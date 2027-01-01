@@ -4,7 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 BASE='https://maheralqahtani.org'
 CACHE=sys.argv[1]; OUT=sys.argv[2]
 os.makedirs(CACHE,exist_ok=True)
+LEGACY=os.environ.get('LEGACY_VIEW','1')!='0'
+def legacy(url):
+    """since 2027-01 the site serves a new layout; its old pages (the ones parsed here) stay behind ?legacy_view=1.
+    The site's own next-page links drop the flag, so every request adds it back. LEGACY_VIEW=0 turns this off."""
+    if not LEGACY or not url.startswith(BASE) or 'legacy_view=' in url: return url
+    return url+('&' if '?' in url else '?')+'legacy_view=1'
 def fetch(url):
+    url=legacy(url)
     fn=os.path.join(CACHE,hashlib.md5(url.encode()).hexdigest()+'.html')
     if os.path.exists(fn): return open(fn,encoding='utf-8',errors='replace').read()
     for i in range(5):

@@ -27,6 +27,19 @@ it reads its public pages, builds a clean catalog, and links/streams the origina
 catalog if the new crawl has fewer than 90% of the previous items). The GitHub Actions workflow in
 `.github/workflows/site.yml` runs it daily, commits any new lessons, and deploys to GitHub Pages.
 
+**Paused since 2027-01-01.** maheralqahtani.org moved to a new layout and is still changing, so the nightly lesson
+update is off (tweets, YouTube and the site build still run). Set the repository variable `LESSON_AUTO_UPDATE` to `on`
+to turn it back on. The crawler reads the site's old pages, which it still serves behind `?legacy_view=1`
+(`LEGACY_VIEW=0` turns that off).
+
+## Scan for review
+`.github/workflows/scan.yml` (**Run workflow**, and Fridays) runs `tools/scan.sh`: a full crawl built into a catalog of
+its own, compared with `data/catalog.json` and with the previous scan by `tools/scan_compare.py`, and cross-checked with
+the site's new layout by `tools/scan_newview.py` (its sitemap and series counts; choose **full** to also read every
+series page there). It never changes the catalog. Each scan is saved on the `lesson-scans` branch under
+`scans/<date>/`: `report.md` (also on the run's summary page), `changes.json` (every added, missing, moved, renamed or
+re-linked lesson and series), the scan's `catalog.json`, `newview.json` and the raw crawl.
+
 One-time setup on GitHub: Settings → Pages → Source: **GitHub Actions**.
 
 ## Cloudflare Pages (second host)
